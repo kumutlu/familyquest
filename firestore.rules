@@ -2652,7 +2652,25 @@ service cloud.firestore {
               'createdAt', 'updatedAt', 'lastSeenAt', 'enabled', 'permission', 'appVersion', 'userAgentSummary'];
           }
           function allowedUpdateKeys() {
-            return ['enabled', 'permission', 'deviceLabel', 'updatedAt', 'lastSeenAt'];
+            return ['token', 'platform', 'browser', 'deviceLabel', 'appVersion', 'userAgentSummary', 'enabled', 'permission', 'updatedAt', 'lastSeenAt'];
+          }
+          function isValidPushTokenData(data) {
+            return data.token is string
+              && data.token.size() > 0
+              && data.token.size() <= 1000
+              && data.platform is string
+              && data.platform.size() > 0
+              && data.platform.size() <= 40
+              && data.browser is string
+              && data.browser.size() > 0
+              && data.browser.size() <= 40
+              && data.appVersion is string
+              && data.appVersion.size() > 0
+              && data.appVersion.size() <= 80
+              && data.userAgentSummary is string
+              && data.userAgentSummary.size() > 0
+              && data.userAgentSummary.size() <= 300
+              && (!('deviceLabel' in data) || (data.deviceLabel is string && data.deviceLabel.size() <= 120));
           }
           // A non-existent document (e.g. the getDoc() pre-read during first-time
           // registration, when no token record exists yet) must resolve to "no
@@ -2667,9 +2685,7 @@ service cloud.firestore {
             && request.resource.data.keys().hasOnly(allowedCreateKeys())
             && request.resource.data.userId == authProfileId()
             && request.resource.data.familyId == familyId
-            && request.resource.data.token is string
-            && request.resource.data.token.size() > 0
-            && request.resource.data.token.size() <= 1000
+            && isValidPushTokenData(request.resource.data)
             && request.resource.data.enabled == true
             && request.resource.data.permission == 'granted'
             && request.resource.data.createdAt == request.time
@@ -2682,6 +2698,7 @@ service cloud.firestore {
             && request.resource.data.userId == resource.data.userId
             && request.resource.data.familyId == resource.data.familyId
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(allowedUpdateKeys())
+            && isValidPushTokenData(request.resource.data)
             && request.resource.data.enabled is bool
             && request.resource.data.permission in ['default', 'granted', 'denied']
             && request.resource.data.updatedAt == request.time

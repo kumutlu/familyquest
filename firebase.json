@@ -32,6 +32,18 @@
     ],
     "rewrites": [
       {
+        "source": "/sw.js",
+        "destination": "/sw.js"
+      },
+      {
+        "source": "/push-sw.js",
+        "destination": "/push-sw.js"
+      },
+      {
+        "source": "/firebase-messaging-sw.js",
+        "destination": "/firebase-messaging-sw.js"
+      },
+      {
         "source": "/firebase-messaging/firebase-messaging-sw.js",
         "destination": "/firebase-messaging/firebase-messaging-sw.js"
       },

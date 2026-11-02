@@ -19,7 +19,7 @@
 import type {
   SurgeEligibilityDefinition,
   SurgeWindow,
-} from '../../src/domain/surge/types'
+} from '../../../src/domain/surge/types'
 
 /** A Surge exposed to the authoritative evaluator, identical in shape to
  *  the client-side `ActiveSurge` so server and client agree on every

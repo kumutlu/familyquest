@@ -164,8 +164,8 @@ export default defineConfig(({ mode }) => {
         skipWaiting: legacySwMigrationEnabled,
         clientsClaim: legacySwMigrationEnabled,
         importScripts: legacySwMigrationEnabled
-          ? [`legacy-sw-migration.js?migration=${legacySwMigrationId}`]
-          : [],
+          ? [`legacy-sw-migration.js?migration=${legacySwMigrationId}`, 'push-sw.js']
+          : ['push-sw.js'],
         cleanupOutdatedCaches: true,
         // Firebase Hosting reserves `/__/` for Auth helpers and other platform
         // endpoints. Let those navigations reach Hosting rather than serving
@@ -175,6 +175,11 @@ export default defineConfig(({ mode }) => {
         // Raise it so the real SW can precache the app shell for offline use.
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        globIgnores: [
+          '**/push-sw.js',
+          '**/firebase-messaging-sw.js',
+          '**/legacy-sw-migration.js',
+        ],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

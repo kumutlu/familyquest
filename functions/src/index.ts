@@ -16,6 +16,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import {
   deliverNotification,
   removeAllUserTokens,
+  shouldPurgeTokensOnUserWrite,
   type DeliveryContext,
   type PushNotificationInput,
 } from './pushDelivery';
@@ -184,6 +185,8 @@ export const onNotificationCreated = onDocumentCreated(
       body: String(data.body ?? ''),
       actionUrl: typeof data.actionUrl === 'string' ? data.actionUrl : undefined,
       dedupeKey: typeof data.dedupeKey === 'string' ? data.dedupeKey : undefined,
+      entityType: typeof data.entityType === 'string' ? data.entityType : undefined,
+      entityId: typeof data.entityId === 'string' ? data.entityId : undefined,
     };
 
     try {
@@ -208,17 +211,12 @@ export const onUserWritten = onDocumentWritten(
   'users/{userId}',
   async (event) => {
     const uid = event.params.userId;
-    const beforeFamily = (event.data?.before?.data() as { familyId?: string } | undefined)?.familyId;
-    const after = event.data?.after?.data() as { familyId?: string; exists?: boolean } | undefined;
-    const deleted = !after || after.exists === false;
-    const afterFamily = after?.familyId;
+    const beforeData = event.data?.before?.data() as { familyId?: unknown } | undefined;
+    const afterData = event.data?.after?.data() as
+      | { familyId?: unknown; exists?: boolean; status?: unknown }
+      | undefined;
 
-    const familyChanged =
-      typeof beforeFamily === 'string' &&
-      typeof afterFamily === 'string' &&
-      beforeFamily !== afterFamily;
-
-    if (deleted || familyChanged) {
+    if (shouldPurgeTokensOnUserWrite(beforeData, afterData)) {
       try {
         const removed = await removeAllUserTokens(makeContext(), uid);
         console.log('[push-delivery] tokens-cleaned', JSON.stringify({ userId: uid, removed }));
@@ -317,3 +315,7 @@ export {
   rejectChildQrJoinRequest,
   exchangeApprovedChildQrRequest,
 } from './childQrOnboarding';
+
+// Owner/parent-only push notification diagnostic test callable.
+export { sendTestPushNotification } from './pushDiagnostics';
+

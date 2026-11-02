@@ -55,6 +55,7 @@ import { FamilySettings } from '../components/family/FamilySettings';
 import { DeleteAccountDialog } from '../components/settings/DeleteAccountDialog';
 import { AppearanceSection } from '../components/settings/AppearanceSection';
 import { NotificationPreferencesSection } from '../components/settings/NotificationPreferencesSection';
+import { PushDiagnosticsPanel } from '../components/settings/PushDiagnosticsPanel';
 import { getLegalLinks } from '../config/legalLinks';
 import { BugReportSheet } from '../components/bug-report/BugReportSheet';
 
@@ -197,6 +198,20 @@ function PushNotificationsSection({
 
   const { support, status, error, lastRegisteredAt } = state;
 
+  if (support === 'ios_install_required' || status === 'ios_install_required') {
+    return (
+      <div className="pt-3 border-t border-gray-100" data-testid="push-ios-install-required">
+        <h3 className="text-sm font-semibold text-gray-900">{t('pushTitle')}</h3>
+        <span className="mt-2 inline-flex items-center rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-xs font-semibold">
+          {t('pushIosInstallBadge')}
+        </span>
+        <p className="mt-2 text-sm text-gray-600">
+          {t('pushIosInstallDesc')}
+        </p>
+      </div>
+    );
+  }
+
   if (support === 'unsupported') {
     return (
       <div className="pt-3 border-t border-gray-100">
@@ -324,7 +339,8 @@ export function Settings() {
   const roleNotificationCopy = isParentOrOwner
     ? t('roleCopyParent')
     : t('roleCopyChild');
-  const { connectionState, retry } = useNotifications(currentUser?.familyId ?? null, currentUser?.id ?? null);
+  const { notifications, connectionState, retry } = useNotifications(currentUser?.familyId ?? null, currentUser?.id ?? null);
+  const latestNotificationId = notifications?.[0]?.id ?? null;
 
   const handlePasswordReset = async () => {
     if (resetState.loading) return;
@@ -557,6 +573,15 @@ export function Settings() {
 
             {/* Real-time connection health (status only, non-interactive except retry) */}
             <NotificationHealth state={connectionState} onRetry={retry} />
+
+            {/* Owner/parent-only push diagnostics & test sender */}
+            {isParentOrOwner && (
+              <PushDiagnosticsPanel
+                familyId={familyData?.id ?? null}
+                userId={currentUser?.id ?? null}
+                latestNotificationId={latestNotificationId}
+              />
+            )}
           </CardContent>
         </Card>
       </Section>

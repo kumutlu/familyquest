@@ -35,12 +35,16 @@ vi.mock('./firebase', () => ({ app: { name: 'mock-app' }, db: { name: 'mock-db' 
 
 import {
   isPushSupportedInBrowser,
+  isIosDevice,
+  isStandalonePwa,
+  requiresIosHomeScreenInstall,
   getPushPermissionState,
   getDeviceId,
   mapFcmErrorToFriendlyMessage,
   loadPushState,
   registerCurrentDevice,
   unregisterCurrentDevice,
+  cleanupLegacyMessagingServiceWorker,
   initForegroundMessaging,
 } from './pushNotifications';
 
@@ -229,21 +233,106 @@ describe('registerCurrentDevice', () => {
     expect(firestore.setDoc).not.toHaveBeenCalled();
   });
 
-  it('registers the messaging SW at the scoped path and passes the registration to getToken', async () => {
+  it('registers the root PWA SW (/sw.js, scope "/") and passes the registration to getToken', async () => {
     enablePushSupport('default');
     const registerSpy = (navigator as unknown as {
       serviceWorker: { register: ReturnType<typeof vi.fn> };
     }).serviceWorker.register;
-    const fakeReg = { scope: '/firebase-messaging/', active: null };
+    const fakeReg = { scope: '/', active: null };
     registerSpy.mockResolvedValueOnce(fakeReg);
     await registerCurrentDevice('fam1', 'u1');
-    expect(registerSpy).toHaveBeenCalledWith('/firebase-messaging/firebase-messaging-sw.js', {
-      scope: '/firebase-messaging/',
+    expect(registerSpy).toHaveBeenCalledWith('/sw.js', {
+      scope: '/',
     });
     expect(messaging.getToken).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ serviceWorkerRegistration: fakeReg }),
     );
+  });
+
+  it('cleans up legacy /firebase-messaging/ registrations after registering on "/"', async () => {
+    const unregisterLegacy = vi.fn(async () => true);
+    const unregisterRoot = vi.fn(async () => true);
+    enablePushSupport('granted');
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: {
+        register: vi.fn(async () => ({ scope: '/', active: { state: 'activated' } })),
+        getRegistrations: vi.fn(async () => [
+          { scope: 'https://queki.app/', unregister: unregisterRoot },
+          { scope: 'https://queki.app/firebase-messaging/', unregister: unregisterLegacy },
+        ]),
+      },
+      configurable: true,
+      writable: true,
+    });
+    const removed = await cleanupLegacyMessagingServiceWorker();
+    expect(removed).toBe(1);
+    expect(unregisterLegacy).toHaveBeenCalledTimes(1);
+    expect(unregisterRoot).not.toHaveBeenCalled();
+  });
+
+  it('returns ios_install_required when opened in an iPhone Safari tab (not Home Screen PWA)', async () => {
+    const originalUa = navigator.userAgent;
+    Object.defineProperty(navigator, 'userAgent', {
+      value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'standalone', {
+      value: false,
+      configurable: true,
+    });
+    try {
+      expect(isIosDevice()).toBe(true);
+      expect(isStandalonePwa()).toBe(false);
+      expect(requiresIosHomeScreenInstall()).toBe(true);
+
+      const loaded = await loadPushState('fam1', 'u1');
+      expect(loaded.support).toBe('ios_install_required');
+      expect(loaded.status).toBe('ios_install_required');
+
+      const regResult = await registerCurrentDevice('fam1', 'u1');
+      expect(regResult.status).toBe('ios_install_required');
+      expect(messaging.getToken).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(navigator, 'userAgent', {
+        value: originalUa,
+        configurable: true,
+      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      delete (navigator as any).standalone;
+    }
+  });
+
+  it('registers normally on an installed iPhone Home Screen PWA (standalone: true)', async () => {
+    const originalUa = navigator.userAgent;
+    Object.defineProperty(navigator, 'userAgent', {
+      value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'standalone', {
+      value: true,
+      configurable: true,
+    });
+    enablePushSupport('default');
+    try {
+      expect(isIosDevice()).toBe(true);
+      expect(isStandalonePwa()).toBe(true);
+      expect(requiresIosHomeScreenInstall()).toBe(false);
+
+      const regResult = await registerCurrentDevice('fam1', 'u1');
+      expect(regResult.status).toBe('enabled');
+      expect(firestore.setDoc).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ platform: 'ios-pwa', browser: 'safari' }),
+      );
+    } finally {
+      Object.defineProperty(navigator, 'userAgent', {
+        value: originalUa,
+        configurable: true,
+      });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      delete (navigator as any).standalone;
+    }
   });
 
   it('logs and returns unavailable when the SW registration is null', async () => {

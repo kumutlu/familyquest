@@ -102,7 +102,7 @@ function isCompleteContext(input: SurgeEligibilityInput): boolean {
 }
 
 function isSiblingAssigned(input: SurgeEligibilityInput): boolean {
-  if (input.task.assigneeId === null) return false
+  if (input.task.assigneeId === null || input.task.assigneeId === undefined) return false
   return input.task.assigneeId !== input.completion.childId
 }
 

@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { AppLayout } from './components/layout/AppLayout';
 import { Dashboard } from './pages/Dashboard';
 import { Family } from './pages/Family';
@@ -37,6 +37,10 @@ import { HelpCategoryPage } from './help/pages/HelpCategoryPage';
 import { HelpSearchResults } from './help/pages/HelpSearchResults';
 import { useStore, logAuthTrace } from './store/useStore';
 import { initForegroundMessaging } from './lib/pushNotifications';
+import {
+  subscribeNotificationClicks,
+  syncRegisteredDeviceToken,
+} from './lib/pushDiagnosticsApi';
 import { RequestDetailProvider } from './components/requests/RequestDetailContext';
 import { MoneyPrivacyProvider } from './components/privacy/MoneyPrivacyContext';
 import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -71,6 +75,16 @@ function isDevPreviewRequested(): boolean {
 }
 
 type CreationContinuation = { authUid: string; familyId?: string };
+
+function PushNavigationBridge() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    return subscribeNotificationClicks((route) => {
+      navigate(route);
+    });
+  }, [navigate]);
+  return null;
+}
 
 function App() {
   // Track `window.location.search` reactively so navigating to the dev
@@ -113,7 +127,9 @@ function App() {
   const authStatus = useStore(state => state.authStatus);
   const authUser = useStore(state => state.authUser);
   const currentFamilyId = useStore(state => state.currentUser?.familyId);
+  const currentProfileId = useStore(state => state.currentUser?.id);
   const authUid = authUser?.uid ?? null;
+  const syncedPushSessionRef = useRef<string | null>(null);
   const previousAuthStatusRef = useRef(authStatus);
   const reactiveCreateIntent = useSyncExternalStore(
     subscribeCreateFamilyIntent,
@@ -192,6 +208,18 @@ function App() {
     initForegroundMessaging().catch(() => undefined);
   }, []);
 
+  useEffect(() => {
+    if (devPreviewActive) return;
+    if (authStatus !== 'authenticated' || !currentFamilyId || !currentProfileId) {
+      syncedPushSessionRef.current = null;
+      return;
+    }
+    const sessionKey = `${currentFamilyId}:${currentProfileId}`;
+    if (syncedPushSessionRef.current === sessionKey) return;
+    syncedPushSessionRef.current = sessionKey;
+    void syncRegisteredDeviceToken(currentFamilyId, currentProfileId);
+  }, [authStatus, currentFamilyId, currentProfileId, devPreviewActive]);
+
   if (devPreviewActive) {
     // DEV-only preview harness: rendered BEFORE the router, BEFORE
     // AuthRoutingGate, BEFORE any Firebase-aware context. It must NEVER
@@ -214,6 +242,7 @@ function App() {
   return (
     <Suspense fallback={<div data-testid="route-translations-loading" aria-busy="true" className="min-h-screen bg-gray-50" />}>
       <Router>
+        <PushNavigationBridge />
         <MoneyPrivacyProvider>
           <RequestDetailProvider>
             <E2EBootstrapDiagnostics />

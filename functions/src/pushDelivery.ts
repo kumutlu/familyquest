@@ -44,6 +44,8 @@ export interface PushNotificationInput {
   body: string;
   actionUrl?: string;
   dedupeKey?: string;
+  entityType?: string;
+  entityId?: string;
 }
 
 /** A token resolved from Firestore, with a bound delete for cleanup. */
@@ -146,15 +148,34 @@ export function resolveRoute(input: PushNotificationInput): string {
 }
 
 /**
+ * Resolve the notification collapse tag. Canonicalises `task_approved`
+ * notifications carrying a `task_completion` entityId so client-originated and
+ * backend-originated approval notifications collapse to the same tag.
+ */
+export function resolveCollapseTag(input: PushNotificationInput): string {
+  if (
+    input.type === 'task_approved' &&
+    input.entityType === 'task_completion' &&
+    typeof input.entityId === 'string' &&
+    input.entityId.length > 0
+  ) {
+    return `task_approve_${input.entityId}`;
+  }
+
+  return input.dedupeKey || input.id;
+}
+
+/**
  * Build the minimal push payload.
  *
  * Important:
- * The common FCM `notification` object only supports shared fields such as
- * title and body. Platform-specific `tag` values must remain under Android
- * and WebPush notification objects.
- *
- * The deterministic tag uses the notification dedupe key (or id) so the
- * browser collapses retries into a single card.
+ * - `webpush.notification` MUST explicitly include `title` and `body` alongside
+ *   `tag`/`icon`/`badge`, because in FCM HTTP v1 `webpush.notification`
+ *   overrides the W3C Notification dictionary for WebPush targets; omitting
+ *   title/body causes empty-title drops on Safari/WebKit.
+ * - `webpush.headers` sets `Urgency: 'high'` and `TTL: '86400'` so Apple Push
+ *   (`web.push.apple.com`) and FCM deliver promptly while backgrounded/locked.
+ * - `webpush.fcmOptions.link` and `data.route` carry the canonical deep link.
  */
 export function buildPushMessage(input: PushNotificationInput): {
   notification: {
@@ -163,19 +184,29 @@ export function buildPushMessage(input: PushNotificationInput): {
   };
   data: Record<string, string>;
   android: {
+    priority: 'high';
     notification: {
       tag: string;
     };
   };
   webpush: {
+    headers: {
+      Urgency: string;
+      TTL: string;
+    };
     notification: {
+      title: string;
+      body: string;
       tag: string;
       icon: string;
       badge: string;
     };
+    fcmOptions: {
+      link: string;
+    };
   };
 } {
-  const tag = input.dedupeKey || input.id;
+  const tag = resolveCollapseTag(input);
   const route = resolveRoute(input);
 
   const data: Record<string, string> = {
@@ -185,6 +216,7 @@ export function buildPushMessage(input: PushNotificationInput): {
     route,
     title: input.title,
     body: input.body,
+    dedupeKey: tag,
   };
 
   return {
@@ -196,16 +228,26 @@ export function buildPushMessage(input: PushNotificationInput): {
     data,
 
     android: {
+      priority: 'high',
       notification: {
         tag,
       },
     },
 
     webpush: {
+      headers: {
+        Urgency: 'high',
+        TTL: '86400',
+      },
       notification: {
+        title: input.title,
+        body: input.body,
         tag,
         icon: '/pwa-192x192.png',
         badge: '/pwa-192x192.png',
+      },
+      fcmOptions: {
+        link: route,
       },
     },
   };
@@ -273,6 +315,8 @@ export async function sendToTokens(
   successCount: number;
   failureCount: number;
   invalid: ResolvedToken[];
+  lastErrorCode?: string;
+  lastErrorMessage?: string;
 }> {
   const log = ctx.logger ?? (() => {});
 
@@ -286,6 +330,8 @@ export async function sendToTokens(
 
   let successCount = 0;
   let failureCount = 0;
+  let lastErrorCode: string | undefined;
+  let lastErrorMessage: string | undefined;
   const invalid: ResolvedToken[] = [];
 
   for (let i = 0; i < tokens.length; i += PUSH_BATCH_SIZE) {
@@ -332,6 +378,12 @@ export async function sendToTokens(
       }
 
       failureCount++;
+      if (!lastErrorCode && response.error?.code) {
+        lastErrorCode = response.error.code;
+      }
+      if (!lastErrorMessage && response.error?.message) {
+        lastErrorMessage = response.error.message;
+      }
 
       log({
         event: 'push_send_failure',
@@ -356,7 +408,39 @@ export async function sendToTokens(
     successCount,
     failureCount,
     invalid,
+    ...(lastErrorCode ? { lastErrorCode } : {}),
+    ...(lastErrorMessage ? { lastErrorMessage } : {}),
   };
+}
+
+/**
+ * Detect when `gamification_task_approved:*` duplicates an already-written
+ * client `task_approve_{completionId}` notification for the same completion,
+ * preventing two separate FCM pushes for a single task approval.
+ */
+export async function isDuplicateTaskApprovedNotification(
+  ctx: DeliveryContext,
+  input: PushNotificationInput,
+): Promise<boolean> {
+  if (
+    !input.id.startsWith('gamification_task_approved:') ||
+    input.type !== 'task_approved' ||
+    input.entityType !== 'task_completion' ||
+    typeof input.entityId !== 'string' ||
+    input.entityId.length === 0
+  ) {
+    return false;
+  }
+
+  const primaryNotificationId = `task_approve_${input.entityId}`;
+  const ref = ctx.db
+    .collection('families')
+    .doc(input.familyId)
+    .collection('notifications')
+    .doc(primaryNotificationId);
+
+  const snap = await ref.get();
+  return Boolean(snap.exists);
 }
 
 /** True when a delivery record already completed (idempotency guard). */
@@ -478,6 +562,36 @@ export async function deliverNotification(
     };
   }
 
+  // 3b. Deduplicate secondary gamification task_approved notifications when
+  //     the primary client task_approve_{completionId} notification exists.
+  if (await isDuplicateTaskApprovedNotification(ctx, input)) {
+    await recordDelivery(ctx, input.familyId, input, {
+      notificationId: input.id,
+      status: 'skipped',
+      attemptedAt: ctx.serverTimestamp(),
+      tokenCount: 0,
+      successCount: 0,
+      failureCount: 0,
+      deliveryVersion: DELIVERY_VERSION,
+    });
+
+    log({
+      event: 'push_skipped_duplicate_entity',
+      notificationId: input.id,
+      type: input.type,
+      entityId: input.entityId,
+    });
+
+    return {
+      status: 'skipped',
+      tokenCount: 0,
+      successCount: 0,
+      failureCount: 0,
+      invalidRemoved: 0,
+      reason: 'duplicate_entity_notification',
+    };
+  }
+
   // 4. Resolve recipients and load their enabled tokens.
   const recipients = resolveRecipientIds(input);
   const tokens = await loadEnabledTokens(
@@ -526,6 +640,7 @@ export async function deliverNotification(
     tokenCount: tokens.length,
     successCount: sendResult.successCount,
     failureCount: sendResult.failureCount,
+    ...(sendResult.lastErrorCode ? { lastErrorCode: sendResult.lastErrorCode } : {}),
     deliveryVersion: DELIVERY_VERSION,
   });
 
@@ -550,8 +665,38 @@ export async function deliverNotification(
 }
 
 /**
+ * Determine whether a `users/{userId}` write should purge all push tokens for
+ * that user: true when the user document is deleted/marked deleted, switches
+ * to another family, or leaves/is removed from a family (`afterFamily` null).
+ */
+export function shouldPurgeTokensOnUserWrite(
+  beforeData: { familyId?: unknown } | undefined,
+  afterData: { familyId?: unknown; exists?: boolean; status?: unknown } | undefined,
+): boolean {
+  const deleted =
+    !afterData ||
+    afterData.exists === false ||
+    afterData.status === 'deleted';
+  if (deleted) {
+    return true;
+  }
+
+  const beforeFamily =
+    typeof beforeData?.familyId === 'string' && beforeData.familyId.length > 0
+      ? beforeData.familyId
+      : null;
+  const afterFamily =
+    typeof afterData?.familyId === 'string' && afterData.familyId.length > 0
+      ? afterData.familyId
+      : null;
+
+  return beforeFamily !== null && beforeFamily !== afterFamily;
+}
+
+/**
  * Remove every push token belonging to a user across all families. Used when a
- * user is deleted or switches family, so no stale delivery target remains.
+ * user is deleted, leaves a family, or switches family, so no stale delivery
+ * target remains.
  */
 export async function removeAllUserTokens(
   ctx: DeliveryContext,

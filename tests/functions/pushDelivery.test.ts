@@ -5,8 +5,11 @@ import {
   resolveRecipientIds,
   classifyDelivery,
   resolveRoute,
+  resolveCollapseTag,
   buildPushMessage,
   isInvalidTokenError,
+  isDuplicateTaskApprovedNotification,
+  shouldPurgeTokensOnUserWrite,
   loadEnabledTokens,
   sendToTokens,
   isDeliveryComplete,
@@ -144,10 +147,27 @@ describe('buildPushMessage', () => {
     });
   });
 
-  it('sets webpush icon/badge to the PWA assets', () => {
+  it('sets webpush icon/badge, explicit title/body, Urgency/TTL headers, and fcmOptions.link', () => {
     const msg = buildPushMessage(baseInput());
     expect(msg.webpush.notification.icon).toBe('/pwa-192x192.png');
     expect(msg.webpush.notification.badge).toBe('/pwa-192x192.png');
+    expect(msg.webpush.notification.title).toBe('A task was submitted');
+    expect(msg.webpush.notification.body).toBe('Review “Clean bedroom”');
+    expect(msg.webpush.headers).toEqual({ Urgency: 'high', TTL: '86400' });
+    expect(msg.webpush.fcmOptions).toEqual({ link: '/tasks/c1' });
+  });
+
+  it('canonicalises task_approved collapse tag using task_completion entityId', () => {
+    const tag = resolveCollapseTag(
+      baseInput({
+        id: 'gamification_task_approved:abc',
+        type: 'task_approved',
+        entityType: 'task_completion',
+        entityId: 'comp_42',
+        dedupeKey: 'gamification_task_approved:abc',
+      }),
+    );
+    expect(tag).toBe('task_approve_comp_42');
   });
 });
 
@@ -438,6 +458,53 @@ describe('deliverNotification', () => {
     const result = await deliverNotification(ctx, undefined as unknown as PushNotificationInput);
     expect(result.status).toBe('noop');
     expect(messaging.sendEachForMulticast).not.toHaveBeenCalled();
+  });
+
+  it('skips duplicate gamification_task_approved push when task_approve_{entityId} exists', async () => {
+    const notificationDocRef = { get: vi.fn(async () => ({ exists: true })) };
+    const customDb: any = {
+      collectionGroup: vi.fn(() => queryMock),
+      collection: vi.fn(() => ({
+        doc: vi.fn(() => ({
+          collection: vi.fn((sub: string) => ({
+            doc: vi.fn(() => (sub === 'notifications' ? notificationDocRef : deliveryRef)),
+          })),
+        })),
+      })),
+    };
+    deliveryRef.get.mockResolvedValue({ exists: false });
+    const ctx = makeContext({ db: customDb });
+    const dupInput = baseInput({
+      id: 'gamification_task_approved:comp_99',
+      type: 'task_approved',
+      entityType: 'task_completion',
+      entityId: 'comp_99',
+      dedupeKey: 'gamification_task_approved:comp_99',
+    });
+
+    expect(await isDuplicateTaskApprovedNotification(ctx, dupInput)).toBe(true);
+    const result = await deliverNotification(ctx, dupInput);
+    expect(result.status).toBe('skipped');
+    expect(result.reason).toBe('duplicate_entity_notification');
+    expect(messaging.sendEachForMulticast).not.toHaveBeenCalled();
+  });
+});
+
+describe('shouldPurgeTokensOnUserWrite', () => {
+  it('returns true when user leaves or is removed from a family (afterFamily null/undefined)', () => {
+    expect(shouldPurgeTokensOnUserWrite({ familyId: 'fam1' }, { familyId: null })).toBe(true);
+    expect(shouldPurgeTokensOnUserWrite({ familyId: 'fam1' }, {})).toBe(true);
+  });
+
+  it('returns true when user switches families or is deleted', () => {
+    expect(shouldPurgeTokensOnUserWrite({ familyId: 'fam1' }, { familyId: 'fam2' })).toBe(true);
+    expect(shouldPurgeTokensOnUserWrite({ familyId: 'fam1' }, undefined)).toBe(true);
+    expect(shouldPurgeTokensOnUserWrite({ familyId: 'fam1' }, { familyId: 'fam1', status: 'deleted' })).toBe(true);
+  });
+
+  it('returns false when user stays active in the same family', () => {
+    expect(shouldPurgeTokensOnUserWrite({ familyId: 'fam1' }, { familyId: 'fam1' })).toBe(false);
+    expect(shouldPurgeTokensOnUserWrite(undefined, { familyId: 'fam1' })).toBe(false);
   });
 });
 

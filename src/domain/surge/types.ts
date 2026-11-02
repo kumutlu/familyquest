@@ -58,7 +58,7 @@ export interface SurgeTaskContext {
   readonly id: string
   readonly title: string
   readonly pointsReward: number
-  readonly assigneeId: string | null
+  readonly assigneeId: string | null | undefined
   readonly requiresApproval: boolean
 }
 

@@ -13,6 +13,7 @@ import i18n, { bootstrapI18n } from './i18n'
 import { markStartupStage, resetStartupMetrics } from './startupDiagnostics'
 import { useAppearanceStore } from './store/appearanceStore'
 import { isDevPreviewQueryActive } from './components/preview/engagementPreviewUrl'
+import { installEarlyNotificationClickBridge } from './lib/pushClickBridge'
 
 // `App.tsx` is intentionally NOT statically imported. The dev-only preview
 // surface mounts directly from this entry point so it can never be blocked
@@ -57,6 +58,7 @@ function registerServiceWorkerAndInstallUpdate(): void {
 }
 
 registerServiceWorkerAndInstallUpdate()
+installEarlyNotificationClickBridge()
 
 // Classify chunk-load failures (e.g. a stale hashed asset after a deploy) as a
 // distinct, non-sensitive diagnostic rather than a generic timeout.
