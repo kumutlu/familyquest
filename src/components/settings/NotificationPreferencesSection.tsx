@@ -28,8 +28,10 @@ import {
   PRODUCT_DEFAULT_NOTIFICATION_PREFERENCES,
   isValidNotificationPreferences,
   normaliseNotificationPreferences,
+  serializeNotificationPreferencesForFirestore,
   type NotificationIntensity,
   type NotificationPreferences,
+  type WeatherLocation,
 } from '../../domain/notifications'
 
 interface Props {
@@ -60,17 +62,46 @@ export function NotificationPreferencesSection({ familyId, currentUserRole, exis
     if (!saving) setDraft(initial)
   }, [initial, saving])
 
+  const updateWeatherDraft = useCallback(
+    (patch: { city?: string; postalArea?: string }) => {
+      setDraft((d) => {
+        const nextCity = patch.city !== undefined ? patch.city : (d.weatherLocation?.city ?? '')
+        const nextPostalArea =
+          patch.postalArea !== undefined ? patch.postalArea : (d.weatherLocation?.postalArea ?? '')
+
+        if (nextCity === '' && nextPostalArea === '') {
+          const { weatherLocation: _omitted, ...rest } = d
+          return rest
+        }
+
+        const nextLocation: WeatherLocation = {
+          countryCode: d.weatherLocation?.countryCode ?? initial.weatherLocation?.countryCode ?? 'GB',
+          timezone: d.weatherLocation?.timezone ?? initial.weatherLocation?.timezone ?? 'Europe/London',
+          ...(nextPostalArea !== '' ? { postalArea: nextPostalArea } : {}),
+          ...(nextCity !== '' ? { city: nextCity } : {}),
+        }
+        return {
+          ...d,
+          weatherLocation: nextLocation,
+        }
+      })
+    },
+    [initial.weatherLocation?.countryCode, initial.weatherLocation?.timezone],
+  )
+
   const onSave = useCallback(async () => {
     if (!familyId) return
     setSaving(true)
     setError(null)
     try {
-      if (!isValidNotificationPreferences(draft)) {
+      const payload = serializeNotificationPreferencesForFirestore(draft)
+      if (!isValidNotificationPreferences(payload)) {
         setError(t('notificationsInvalid', 'Invalid preferences'))
         setSaving(false)
         return
       }
-      await updateDoc(doc(db, 'families', familyId), { notificationPreferences: draft })
+      await updateDoc(doc(db, 'families', familyId), { notificationPreferences: payload })
+      setDraft(payload)
       setSavedAt(Date.now())
     } catch (e) {
       setError((e as Error).message || t('notificationsSaveFailed', 'Save failed'))
@@ -257,17 +288,7 @@ export function NotificationPreferencesSection({ familyId, currentUserRole, exis
                     maxLength={80}
                     placeholder={t('notificationsWeatherCityPlaceholder', 'e.g. Nottingham') ?? ''}
                     value={draft.weatherLocation?.city ?? ''}
-                    onChange={(e) =>
-                      setDraft(d => ({
-                        ...d,
-                        weatherLocation: {
-                          countryCode: d.weatherLocation?.countryCode ?? 'GB',
-                          postalArea: d.weatherLocation?.postalArea ?? '',
-                          timezone: d.weatherLocation?.timezone ?? 'Europe/London',
-                          city: e.target.value,
-                        },
-                      }))
-                    }
+                    onChange={(e) => updateWeatherDraft({ city: e.target.value })}
                     className="mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm"
                   />
                 </label>
@@ -278,17 +299,7 @@ export function NotificationPreferencesSection({ familyId, currentUserRole, exis
                     maxLength={24}
                     placeholder={t('notificationsWeatherPostalAreaPlaceholder', 'e.g. NG6') ?? ''}
                     value={draft.weatherLocation?.postalArea ?? ''}
-                    onChange={(e) =>
-                      setDraft(d => ({
-                        ...d,
-                        weatherLocation: {
-                          countryCode: d.weatherLocation?.countryCode ?? 'GB',
-                          timezone: d.weatherLocation?.timezone ?? 'Europe/London',
-                          postalArea: e.target.value,
-                          city: d.weatherLocation?.city ?? '',
-                        },
-                      }))
-                    }
+                    onChange={(e) => updateWeatherDraft({ postalArea: e.target.value })}
                     className="mt-1 w-full rounded-md border border-gray-300 px-2 py-1.5 text-sm"
                   />
                 </label>

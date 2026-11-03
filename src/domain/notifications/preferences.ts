@@ -89,6 +89,27 @@ export const PRODUCT_DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences =
 
 const VALID_INTENSITIES: readonly NotificationIntensity[] = ['off', 'low', 'normal', 'high']
 
+const ALLOWED_PREFERENCE_KEYS = new Set([
+  'enabled',
+  'intensity',
+  'quietHours',
+  'morningBrief',
+  'weather',
+  'questReminders',
+  'surgeAlerts',
+  'streakAlerts',
+  'familyProgress',
+  'seasonalEvents',
+  'weatherLocation',
+])
+
+const ALLOWED_QUIET_HOURS_KEYS = new Set(['start', 'end'])
+const ALLOWED_WEATHER_LOCATION_KEYS = new Set(['countryCode', 'postalArea', 'city', 'timezone'])
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
 function isHHmm(value: unknown): boolean {
   if (typeof value !== 'string') return false
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return false
@@ -96,47 +117,92 @@ function isHHmm(value: unknown): boolean {
 }
 
 function isValidQuietHours(value: unknown): value is QuietHours {
-  if (!value || typeof value !== 'object') return false
-  const q = value as { start?: unknown; end?: unknown }
-  return isHHmm(q.start) && isHHmm(q.end)
+  if (!isPlainRecord(value)) return false
+  for (const key of Object.keys(value)) {
+    if (!ALLOWED_QUIET_HOURS_KEYS.has(key) || value[key] === undefined) return false
+  }
+  return isHHmm(value.start) && isHHmm(value.end)
 }
 
 function isValidWeatherLocation(value: unknown): value is WeatherLocation {
-  if (!value || typeof value !== 'object') return false
-  const w = value as {
-    countryCode?: unknown
-    postalArea?: unknown
-    city?: unknown
-    timezone?: unknown
+  if (!isPlainRecord(value)) return false
+  for (const key of Object.keys(value)) {
+    if (!ALLOWED_WEATHER_LOCATION_KEYS.has(key) || value[key] === undefined) return false
   }
-  if (typeof w.countryCode !== 'string' || w.countryCode.length === 0 || w.countryCode.length > 8) return false
-  if (typeof w.timezone !== 'string' || w.timezone.length === 0) return false
-  if (w.postalArea !== undefined && (typeof w.postalArea !== 'string' || w.postalArea.length > 24)) return false
-  if (w.city !== undefined && (typeof w.city !== 'string' || w.city.length > 80)) return false
+  if (typeof value.countryCode !== 'string' || value.countryCode.length === 0 || value.countryCode.length > 8) {
+    return false
+  }
+  if (typeof value.timezone !== 'string' || value.timezone.length === 0) return false
+  if ('postalArea' in value && (typeof value.postalArea !== 'string' || value.postalArea.length > 24)) {
+    return false
+  }
+  if ('city' in value && (typeof value.city !== 'string' || value.city.length > 80)) {
+    return false
+  }
   return true
 }
 
-/** Closed-shape validator (client-side mirror of Rules). */
+/** Closed-shape validator (client-side mirror of Rules + Firestore no-undefined contract). */
 export function isValidNotificationPreferences(value: unknown): value is NotificationPreferences {
-  if (!value || typeof value !== 'object') return false
-  const v = value as Record<string, unknown>
-  if (typeof v.enabled !== 'boolean') return false
-  if (typeof v.intensity !== 'string' || !VALID_INTENSITIES.includes(v.intensity as NotificationIntensity)) return false
-  if (!isValidQuietHours(v.quietHours)) return false
-  for (const k of ['morningBrief', 'weather', 'questReminders', 'surgeAlerts', 'streakAlerts', 'familyProgress', 'seasonalEvents'] as const) {
-    if (typeof v[k] !== 'boolean') return false
+  if (!isPlainRecord(value)) return false
+  for (const key of Object.keys(value)) {
+    if (!ALLOWED_PREFERENCE_KEYS.has(key) || value[key] === undefined) return false
   }
-  if (v.weatherLocation !== undefined && !isValidWeatherLocation(v.weatherLocation)) return false
+  if (typeof value.enabled !== 'boolean') return false
+  if (typeof value.intensity !== 'string' || !VALID_INTENSITIES.includes(value.intensity as NotificationIntensity)) {
+    return false
+  }
+  if (!isValidQuietHours(value.quietHours)) return false
+  for (const k of ['morningBrief', 'weather', 'questReminders', 'surgeAlerts', 'streakAlerts', 'familyProgress', 'seasonalEvents'] as const) {
+    if (typeof value[k] !== 'boolean') return false
+  }
+  if ('weatherLocation' in value && !isValidWeatherLocation(value.weatherLocation)) return false
   return true
+}
+
+/**
+ * Normalise a possibly-partial `weatherLocation` read from Firestore or memory.
+ * Never produces own properties with `undefined` values, and omits the object
+ * completely when both `city` and `postalArea` are blank.
+ */
+export function normaliseWeatherLocation(raw: unknown): WeatherLocation | undefined {
+  if (!isPlainRecord(raw)) return undefined
+  for (const key of Object.keys(raw)) {
+    if (!ALLOWED_WEATHER_LOCATION_KEYS.has(key)) return undefined
+  }
+  const countryCode = typeof raw.countryCode === 'string' ? raw.countryCode.trim() : ''
+  const timezone = typeof raw.timezone === 'string' ? raw.timezone.trim() : ''
+  if (countryCode.length === 0 || countryCode.length > 8) return undefined
+  if (timezone.length === 0) return undefined
+
+  if (raw.postalArea !== undefined && typeof raw.postalArea !== 'string') return undefined
+  if (raw.city !== undefined && typeof raw.city !== 'string') return undefined
+
+  const postalArea = typeof raw.postalArea === 'string' ? raw.postalArea.trim() : ''
+  const city = typeof raw.city === 'string' ? raw.city.trim() : ''
+  if (postalArea.length > 24 || city.length > 80) return undefined
+
+  if (postalArea.length === 0 && city.length === 0) {
+    return undefined
+  }
+
+  return Object.freeze({
+    countryCode,
+    timezone,
+    ...(postalArea.length > 0 ? { postalArea } : {}),
+    ...(city.length > 0 ? { city } : {}),
+  })
 }
 
 /** Defensively merge a possibly-partial Firestore read. A missing/partial
  *  field never causes a feature to silently disable — rollout default is
- *  `enabled=false` which is the conservative direction. */
+ *  `enabled=false` which is the conservative direction. Optional fields are
+ *  omitted when absent so `undefined` is never serialized into Firestore. */
 export function normaliseNotificationPreferences(
   raw: Partial<NotificationPreferences> | null | undefined,
 ): NotificationPreferences {
   const base = ROLLOUT_DEFAULT_NOTIFICATION_PREFERENCES
+  const weatherLocation = normaliseWeatherLocation(raw?.weatherLocation)
   return Object.freeze({
     enabled: raw?.enabled === true,
     intensity:
@@ -144,7 +210,10 @@ export function normaliseNotificationPreferences(
         ? (raw.intensity as NotificationIntensity)
         : base.intensity,
     quietHours:
-      raw?.quietHours && isValidQuietHours(raw.quietHours)
+      raw?.quietHours &&
+      isPlainRecord(raw.quietHours) &&
+      isHHmm(raw.quietHours.start) &&
+      isHHmm(raw.quietHours.end)
         ? Object.freeze({ start: raw.quietHours.start, end: raw.quietHours.end })
         : Object.freeze({ start: base.quietHours.start, end: base.quietHours.end }),
     morningBrief: raw?.morningBrief !== false,
@@ -154,11 +223,70 @@ export function normaliseNotificationPreferences(
     streakAlerts: raw?.streakAlerts !== false,
     familyProgress: raw?.familyProgress !== false,
     seasonalEvents: raw?.seasonalEvents !== false,
-    weatherLocation:
-      raw?.weatherLocation && isValidWeatherLocation(raw.weatherLocation)
-        ? Object.freeze({ ...raw.weatherLocation })
-        : undefined,
+    ...(weatherLocation ? { weatherLocation } : {}),
   }) as NotificationPreferences
+}
+
+/**
+ * Prepare a `NotificationPreferences` draft for Firestore `updateDoc()`.
+ * Guarantees zero `undefined` values at every nesting level:
+ *  - When `weatherLocation` is absent OR both `city` and `postalArea` are blank
+ *    after trimming, `weatherLocation` is omitted (which clears any previously
+ *    stored `notificationPreferences.weatherLocation` when replacing the map).
+ *  - When only `city` or only `postalArea` is provided, only that optional key
+ *    is included alongside `countryCode` and `timezone`.
+ *  - Over-length or invalid user inputs are preserved as strings so
+ *    `isValidNotificationPreferences` rejects them explicitly rather than
+ *    silently dropping user input.
+ */
+export function serializeNotificationPreferencesForFirestore(
+  prefs: NotificationPreferences,
+): NotificationPreferences {
+  let serializedLocation: WeatherLocation | undefined
+  if (prefs.weatherLocation) {
+    const countryCode =
+      typeof prefs.weatherLocation.countryCode === 'string'
+        ? prefs.weatherLocation.countryCode.trim()
+        : ''
+    const timezone =
+      typeof prefs.weatherLocation.timezone === 'string'
+        ? prefs.weatherLocation.timezone.trim()
+        : ''
+    const postalArea =
+      typeof prefs.weatherLocation.postalArea === 'string'
+        ? prefs.weatherLocation.postalArea.trim()
+        : ''
+    const city =
+      typeof prefs.weatherLocation.city === 'string'
+        ? prefs.weatherLocation.city.trim()
+        : ''
+
+    if (postalArea.length > 0 || city.length > 0) {
+      serializedLocation = {
+        countryCode,
+        timezone,
+        ...(postalArea.length > 0 ? { postalArea } : {}),
+        ...(city.length > 0 ? { city } : {}),
+      }
+    }
+  }
+
+  return {
+    enabled: Boolean(prefs.enabled),
+    intensity: prefs.intensity,
+    quietHours: {
+      start: prefs.quietHours.start,
+      end: prefs.quietHours.end,
+    },
+    morningBrief: Boolean(prefs.morningBrief),
+    weather: Boolean(prefs.weather),
+    questReminders: Boolean(prefs.questReminders),
+    surgeAlerts: Boolean(prefs.surgeAlerts),
+    streakAlerts: Boolean(prefs.streakAlerts),
+    familyProgress: Boolean(prefs.familyProgress),
+    seasonalEvents: Boolean(prefs.seasonalEvents),
+    ...(serializedLocation ? { weatherLocation: serializedLocation } : {}),
+  }
 }
 
 /** Map intensity → max-per-day cap. The resolver never trusts a

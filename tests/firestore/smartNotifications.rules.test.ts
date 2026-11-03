@@ -25,7 +25,11 @@ import {
 } from '@firebase/rules-unit-testing'
 import { doc, setDoc, updateDoc, getDoc } from 'firebase/firestore'
 import { readFileSync } from 'node:fs'
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import {
+  normaliseNotificationPreferences,
+  serializeNotificationPreferencesForFirestore,
+} from '../../src/domain/notifications/preferences'
 
 const PROJECT_ID = `smart-notifications-rules-${Date.now()}`
 let testEnv: RulesTestEnvironment
@@ -121,6 +125,49 @@ describe('Smart Notifications Rules — parent writes valid notificationPreferen
         }),
       }),
     )
+  })
+
+  it('parent: real normalise + serialize round-trip succeeds for empty, partial, completed, and cleared weatherLocation', async () => {
+    const db = testEnv.authenticatedContext(PARENT_ID).firestore()
+    const familyRef = doc(db, `families/${FAMILY_ID}`)
+
+    // 1. Empty weatherLocation from normalised undefined existing doc (exact iPhone PWA repro)
+    const initialEmpty = normaliseNotificationPreferences(undefined)
+    const emptyPayload = serializeNotificationPreferencesForFirestore({ ...initialEmpty, enabled: true })
+    await assertSucceeds(updateDoc(familyRef, { notificationPreferences: emptyPayload }))
+
+    // 2. Partial weatherLocation (City only)
+    const cityOnlyPayload = serializeNotificationPreferencesForFirestore({
+      ...emptyPayload,
+      weatherLocation: { countryCode: 'GB', timezone: 'Europe/London', city: 'Nottingham', postalArea: '' },
+    })
+    await assertSucceeds(updateDoc(familyRef, { notificationPreferences: cityOnlyPayload }))
+
+    // 3. Completed weatherLocation (City + Postal area)
+    const fullPayload = serializeNotificationPreferencesForFirestore({
+      ...emptyPayload,
+      intensity: 'low',
+      weatherLocation: { countryCode: 'GB', timezone: 'Europe/London', city: 'Nottingham', postalArea: 'NG6' },
+    })
+    await assertSucceeds(updateDoc(familyRef, { notificationPreferences: fullPayload }))
+    const storedFull = (await getDoc(familyRef)).data()?.notificationPreferences
+    expect(storedFull.weatherLocation).toEqual({
+      countryCode: 'GB',
+      timezone: 'Europe/London',
+      city: 'Nottingham',
+      postalArea: 'NG6',
+    })
+
+    // 4. Clearing both City and Postal area omits weatherLocation and removes it from stored map while preserving intensity='low'
+    const clearedPayload = serializeNotificationPreferencesForFirestore({
+      ...fullPayload,
+      weatherLocation: { countryCode: 'GB', timezone: 'Europe/London', city: '', postalArea: '' },
+    })
+    await assertSucceeds(updateDoc(familyRef, { notificationPreferences: clearedPayload }))
+    const storedCleared = (await getDoc(familyRef)).data()?.notificationPreferences
+    expect(storedCleared.intensity).toBe('low')
+    expect(storedCleared.weatherLocation).toBeUndefined()
+    expect('weatherLocation' in storedCleared).toBe(false)
   })
 
   it('parent: weatherLocation with lat/lon is DENIED (no precise GPS allowed)', async () => {

@@ -133,4 +133,60 @@ describe('sendTestPushNotificationImpl', () => {
     expect(JSON.stringify(res)).not.toContain('secret-raw-fcm-token');
     expect(JSON.stringify(logger.mock.calls)).not.toContain('secret-raw-fcm-token');
   });
+
+  it('bypasses family notificationPreferences quietHours and enabled=false so test pushes always dispatch immediately', async () => {
+    const familyDocGet = vi.fn(async () => ({
+      exists: true,
+      data: () => ({
+        notificationPreferences: {
+          enabled: false,
+          intensity: 'off',
+          quietHours: { start: '00:00', end: '23:59' },
+        },
+      }),
+    }));
+    db.doc.mockImplementation((path: string) => {
+      if (path === 'users/owner1') {
+        return {
+          get: async () => ({
+            exists: true,
+            data: () => ({ familyId: 'fam1', role: 'owner' }),
+          }),
+        };
+      }
+      if (path === 'families/fam1') {
+        return { get: familyDocGet };
+      }
+      return { set: vi.fn(async () => {}), get: vi.fn() };
+    });
+    queryMock.get.mockResolvedValue({
+      docs: [
+        {
+          id: 'dev_iphone_pwa',
+          data: () => ({
+            userId: 'owner1',
+            familyId: 'fam1',
+            token: 'iphone-apns-fcm-token-redacted',
+            enabled: true,
+          }),
+          ref: { delete: vi.fn() },
+        },
+      ],
+    });
+    messaging.sendEachForMulticast.mockResolvedValue({
+      responses: [{ success: true }],
+    });
+
+    // 23:15 UTC — deep inside quiet hours
+    const res = await sendTestPushNotificationImpl(
+      { auth: { uid: 'owner1', token: {} }, data: { deviceId: 'dev_iphone_pwa' } } as any,
+      makeContext(),
+      () => Date.UTC(2026, 10, 3, 23, 15, 0),
+    );
+
+    expect(res.status).toBe('sent');
+    expect(res.successCount).toBe(1);
+    expect(familyDocGet).not.toHaveBeenCalled();
+    expect(messaging.sendEachForMulticast).toHaveBeenCalledTimes(1);
+  });
 });
