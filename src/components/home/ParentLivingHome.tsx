@@ -5,6 +5,7 @@ import { ChevronRight, ClipboardCheck, Target, Swords, Wallet, Sparkles, AlertTr
 import { useStore } from '../../store/useStore';
 import { ApprovalCenter } from '../parent/ApprovalCenter';
 import { selectParentPriorities, type ParentPriority } from '../../lib/home/priorities';
+import { findMemberSummary, resolveGamificationView } from '../../lib/gamificationAdapters';
 import { getFocusModeState } from '../../lib/focusMode';
 import { FocusModeDashboard } from '../parent/dashboard/FocusModeDashboard';
 import { MoneyPrivacyToggle } from '../privacy/MoneyPrivacyToggle';
@@ -44,6 +45,7 @@ export function ParentLivingHome() {
   const {
     currentUser,
     familyMembers,
+    gamificationSummaries,
     familyData,
     myWallet,
     childWallets,
@@ -67,7 +69,15 @@ export function ParentLivingHome() {
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const [isAddChildOpen, setIsAddChildOpen] = useState(false);
 
-  const children = useMemo(() => familyMembers.filter(m => m?.role === 'child'), [familyMembers]);
+  const children = useMemo(() => familyMembers
+    .filter(m => m?.role === 'child')
+    .map(child => ({
+      ...child,
+      level: resolveGamificationView(
+        findMemberSummary(gamificationSummaries, null, child.id),
+        child,
+      ).level,
+    })), [familyMembers, gamificationSummaries]);
   const isSingleChild = children.length === 1;
 
   const priorities = useMemo(

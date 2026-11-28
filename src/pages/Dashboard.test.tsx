@@ -13,6 +13,7 @@ vi.mock('../components/parent/ApprovalCenter', () => ({
 }));
 
 import { Dashboard } from './Dashboard';
+import { MoneyPrivacyProvider } from '../components/privacy/MoneyPrivacyContext';
 
 const readyBootstrap = {
   members: 'ready',
@@ -140,7 +141,7 @@ describe('Parent Living Home priorities', () => {
 
   it('keeps Focus Mode for families whose setup is still incomplete', () => {
     store.state = baseState({ tasks: [], rewards: [] });
-    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    render(<MoneyPrivacyProvider><MemoryRouter><Dashboard /></MemoryRouter></MoneyPrivacyProvider>);
     expect(screen.getByTestId('dashboard-focus-mode')).toBeInTheDocument();
     expect(screen.queryByTestId('parent-living-home')).not.toBeInTheDocument();
   });
@@ -246,5 +247,54 @@ describe('Child Living Home semantics (XP ≠ points ≠ money)', () => {
     render(<MemoryRouter><Dashboard /></MemoryRouter>);
     expect(screen.getByTestId('child-living-home')).toBeInTheDocument();
     expect(screen.queryByTestId('child-balance-chip')).not.toBeInTheDocument();
+  });
+});
+
+// Home must use the same progression source as MemberProfile.
+describe('Parent crew progression', () => {
+  beforeEach(async () => {
+    await i18n.loadNamespaces(['home', 'common']);
+    await i18n.changeLanguage('en');
+  });
+
+  it('shows authoritative levels for every child even when legacy levels are missing or stale', () => {
+    store.state = baseState({
+      familyMembers: [
+        { id: 'a', role: 'child', displayName: 'Alisya', lifetimeXP: 0 },
+        { id: 'b', role: 'child', displayName: 'Mostium', level: 1, lifetimeXP: 0 },
+        { id: 'c', role: 'child', displayName: 'Mnalium', lifetimeXP: 0 },
+      ],
+      gamificationSummaries: [
+        { childId: 'a', xpTotal: 4205, level: 5 },
+        { childId: 'b', xpTotal: 3243, level: 4 },
+        { childId: 'c', xpTotal: 16447, level: 17, rebuildRequired: true },
+      ],
+    });
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    const cards = screen.getByTestId('children-overview-multi');
+    expect(cards).toHaveTextContent('AlisyaLv 5');
+    expect(cards).toHaveTextContent('MostiumLv 4');
+    expect(cards).toHaveTextContent('MnaliumLv 17');
+  });
+
+  it('uses the projection on the single-child card and reacts to updated summaries', () => {
+    store.state = baseState({
+      familyMembers: [{ id: 'c-1', role: 'child', displayName: 'Ada', level: 1, lifetimeXP: 0 }],
+      gamificationSummaries: [{ childId: 'c-1', xpTotal: 4205, level: 5 }],
+    });
+    const view = render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    expect(screen.getByTestId('children-overview-single')).toHaveTextContent('Level 5');
+    store.state.gamificationSummaries = [{ childId: 'c-1', xpTotal: 5000, level: 6 }];
+    view.rerender(<MemoryRouter><Dashboard /></MemoryRouter>);
+    expect(screen.getByTestId('children-overview-single')).toHaveTextContent('Level 6');
+  });
+
+  it('derives the level from lifetime XP while summaries are unavailable', () => {
+    store.state = baseState({
+      familyMembers: [{ id: 'c-1', role: 'child', displayName: 'Ada', lifetimeXP: 16447 }],
+      gamificationSummaries: [],
+    });
+    render(<MemoryRouter><Dashboard /></MemoryRouter>);
+    expect(screen.getByTestId('children-overview-single')).toHaveTextContent('Level 17');
   });
 });
