@@ -383,6 +383,7 @@ describe('15. Withdrawal counts in Money Out', () => {
     );
     const card = screen.getByText('Money Out').closest('div')?.parentElement;
     expect(card).toHaveTextContent('£1.50');
+    expect(screen.getByTestId('transaction-row').querySelector('.tabular-nums')).toHaveClass('text-danger-600');
   });
 });
 

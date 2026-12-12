@@ -28,8 +28,9 @@ export function TransactionRow({ tx, currency, nameResolver, currentUserId, onSe
   const Icon = p.icon;
   const abs = Math.abs(signedTransactionAmount(tx));
   const prefix = p.direction === 'in' ? '+' : p.direction === 'out' ? '-' : '';
+  const outgoingColor = tx.type === 'withdrawal' ? 'text-danger-600' : 'text-gray-900';
   const amountColor =
-    p.direction === 'in' ? 'text-success-600' : p.direction === 'out' ? 'text-gray-900' : 'text-gray-500';
+    p.direction === 'in' ? 'text-success-600' : p.direction === 'out' ? outgoingColor : 'text-gray-500';
   const date = transactionRowDate(tx, new Date(), t);
   const formattedAmount = formatPence(abs, currencyCodeFromSymbol(currency));
   const accessibleTitle = isMoneyHidden

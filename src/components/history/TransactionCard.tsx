@@ -52,7 +52,8 @@ export const TransactionCard = memo(function TransactionCard({
     transaction,
     points => t('wallet:ledger.points', { count: points }),
   );
-  const amountColor = direction === 'in' ? 'text-success-600' : direction === 'out' ? 'text-gray-900' : 'text-gray-500';
+  const outgoingColor = transaction.type === 'withdrawal' ? 'text-danger-600' : 'text-gray-900';
+  const amountColor = direction === 'in' ? 'text-success-600' : direction === 'out' ? outgoingColor : 'text-gray-500';
 
   const date = new Date(timestamp);
   const timeStr = formatDate(date, undefined, { hour: '2-digit', minute: '2-digit' });

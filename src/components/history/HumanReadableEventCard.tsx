@@ -49,6 +49,7 @@ export const HumanReadableEventCard = memo(function HumanReadableEventCard({
   const unsignedAmount = event.unit === 'points'
     ? t('ledger.points', { count: Math.abs(event.amountPence) })
     : formatPence(Math.abs(event.amountPence), currencyCodeFromSymbol(event.currency));
+  const outgoingColor = event.eventKind === 'withdrawal' ? 'text-danger-600' : 'text-gray-900';
   const displayHeadline = event.eventKind === 'deposit' && subjectName
     ? t('ledger.activity.depositHeadline', {
       amount: unsignedAmount,
@@ -177,7 +178,7 @@ export const HumanReadableEventCard = memo(function HumanReadableEventCard({
         </div>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1 text-right">
-        <span className={`font-bold tabular-nums ${event.amountPence > 0 ? 'text-success-600' : event.amountPence < 0 ? 'text-gray-900' : 'text-gray-500'}`}>
+        <span className={`font-bold tabular-nums ${event.amountPence > 0 ? 'text-success-600' : event.amountPence < 0 ? outgoingColor : 'text-gray-500'}`}>
           {event.unit === 'money' ? <MoneyValue>{amount}</MoneyValue> : amount}
         </span>
         <Badge variant={statusVariant(event.status)} className="text-xs normal-case tracking-normal">

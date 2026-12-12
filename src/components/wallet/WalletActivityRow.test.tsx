@@ -121,6 +121,7 @@ describe('WalletActivityRow', () => {
       note: 'Chestnut',
     }));
 
+    expect(screen.getByText('-£2.55').closest('.tabular-nums')).toHaveClass('text-danger-600');
     expect(screen.getByText('£2.55 withdrawn')).toBeInTheDocument();
     expect(screen.queryByText(/Performed by:/)).not.toBeInTheDocument();
   });

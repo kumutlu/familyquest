@@ -43,7 +43,7 @@ export function WalletActivityRow({ event }: WalletActivityRowProps) {
   const amountColor = event.amountPence > 0
     ? 'text-success-600'
     : event.amountPence < 0
-      ? 'qk-text-primary'
+      ? (event.eventKind === 'withdrawal' ? 'text-danger-600' : 'qk-text-primary')
       : 'qk-text-secondary';
 
   return (
