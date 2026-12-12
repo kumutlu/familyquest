@@ -1,3 +1,4 @@
+import { Plus, Minus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../ui/Button';
@@ -7,11 +8,12 @@ import { currencySymbolFromCode, formatPence, type SupportedCurrencyCode } from 
 
 interface AddMoneyModalProps {
   child: any;
+  initialMode?: 'add' | 'withdraw';
   onClose: () => void;
   currencyCode?: SupportedCurrencyCode;
 }
 
-export function AddMoneyModal({ child, onClose, currencyCode = 'GBP' }: AddMoneyModalProps) {
+export function AddMoneyModal({ child, onClose, initialMode = 'add', currencyCode = 'GBP' }: AddMoneyModalProps) {
   const { currentUser } = useStore();
   const { t } = useTranslation('wallet');
   const currency = currencySymbolFromCode(currencyCode);
@@ -19,7 +21,7 @@ export function AddMoneyModal({ child, onClose, currencyCode = 'GBP' }: AddMoney
   const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<'add' | 'withdraw'>('add');
+  const [mode, setMode] = useState<'add' | 'withdraw'>(initialMode);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,31 +106,35 @@ export function AddMoneyModal({ child, onClose, currencyCode = 'GBP' }: AddMoney
 
         <form onSubmit={handleSave} className="flex flex-col flex-1 min-h-0">
           <div data-testid="manage-wallet-content" className="flex-1 overflow-y-auto p-6 space-y-4">
-            <div role="tablist" aria-label={t('manage.tabsAria')} className="flex bg-gray-100 p-1 rounded-lg">
+            <div role="tablist" aria-label={t('manage.tabsAria')} className="flex gap-1 bg-gray-100 p-1 rounded-2xl">
               <button
                 type="button"
                 role="tab"
                 aria-selected={mode === 'add'}
+                disabled={isSubmitting}
                 onClick={() => setMode('add')}
-                className={`flex-1 py-2 text-sm font-bold rounded-md transition-colors border ${
+                className={`flex flex-1 items-center justify-center gap-1.5 min-h-11 py-2 text-sm font-bold rounded-xl transition-colors border ${
                   mode === 'add'
-                    ? 'bg-white shadow-sm text-gray-900 border-gray-200'
+                    ? 'bg-emerald-700 shadow-sm text-white border-transparent'
                     : 'text-gray-500 hover:text-gray-700 border-transparent'
                 }`}
               >
+                <Plus size={17} aria-hidden="true" />
                 {t('manage.addTab')}
               </button>
               <button
                 type="button"
                 role="tab"
                 aria-selected={mode === 'withdraw'}
+                disabled={isSubmitting}
                 onClick={() => setMode('withdraw')}
-                className={`flex-1 py-2 text-sm font-bold rounded-md transition-colors border ${
+                className={`flex flex-1 items-center justify-center gap-1.5 min-h-11 py-2 text-sm font-bold rounded-xl transition-colors border ${
                   mode === 'withdraw'
-                    ? 'bg-white shadow-sm text-gray-900 border-gray-200'
+                    ? 'bg-orange-700 shadow-sm text-white border-transparent'
                     : 'text-gray-500 hover:text-gray-700 border-transparent'
                 }`}
               >
+                <Minus size={17} aria-hidden="true" />
                 {t('manage.withdrawTab')}
               </button>
             </div>
@@ -188,7 +194,7 @@ export function AddMoneyModal({ child, onClose, currencyCode = 'GBP' }: AddMoney
               aria-busy={isSubmitting}
               data-testid="manage-wallet-submit"
               className={`text-white ${
-                mode === 'add' ? 'bg-success-700 hover:bg-success-800 active:bg-success-900' : 'bg-warning-500 hover:opacity-90'
+                mode === 'add' ? 'bg-success-700 hover:bg-success-800 active:bg-success-900' : 'bg-orange-700 hover:bg-orange-800'
               }`}
             >
               {submitLabel}

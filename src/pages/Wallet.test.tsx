@@ -144,6 +144,11 @@ describe('Wallet money privacy', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hide money amounts' }));
     expect(document.body.innerHTML).not.toContain('864.20');
 
+    fireEvent.click(screen.getByTestId('withdraw-money-btn'));
+    expect(screen.getByRole('tab', { name: 'Withdraw' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('manage-wallet-submit')).toHaveTextContent('Withdraw Money');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
     fireEvent.click(screen.getByTestId('add-money-btn'));
     const dialog = screen.getByRole('dialog');
     const input = within(dialog).getByLabelText(/amount/i) as HTMLInputElement;

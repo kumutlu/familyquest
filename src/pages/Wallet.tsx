@@ -257,28 +257,6 @@ export function Wallet() {
               </h1>
               <HelpButton />
             </div>
-            {targetMember && (
-              <div className="flex items-center gap-2">
-                <TactileButton
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setActiveModal('add')}
-                  data-testid="add-money-btn"
-                >
-                  <Plus size={16} aria-hidden="true" />
-                  <span>{t('manage.addTab')}</span>
-                </TactileButton>
-                <TactileButton
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setActiveModal('withdraw')}
-                  data-testid="withdraw-money-btn"
-                >
-                  <Minus size={16} aria-hidden="true" />
-                  <span>{t('manage.withdrawTab')}</span>
-                </TactileButton>
-              </div>
-            )}
           </div>
           <p className="text-gray-500 mt-1">
             {targetMember ? t('page.subtitle') : t('page.subtitle')}
@@ -292,6 +270,29 @@ export function Wallet() {
         loading={!!bs.wallets && bs.wallets === 'loading'}
         unavailable={!hasTargetWallet}
       />
+
+      {isParent && targetMember && (
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            className="flex items-center justify-center gap-2 rounded-2xl px-2 py-3 text-sm font-bold text-white shadow-sm transition active:scale-[0.98] bg-emerald-700 hover:bg-emerald-800"
+            onClick={() => setActiveModal('add')}
+            data-testid="add-money-btn"
+          >
+            <Plus className="shrink-0 rounded-full bg-white/20 p-1" size={26} aria-hidden="true" />
+            <span>{t('manage.addTab')}</span>
+          </button>
+          <button
+            type="button"
+            className="flex items-center justify-center gap-2 rounded-2xl px-2 py-3 text-sm font-bold text-white shadow-sm transition active:scale-[0.98] bg-orange-700 hover:bg-orange-800"
+            onClick={() => setActiveModal('withdraw')}
+            data-testid="withdraw-money-btn"
+          >
+            <Minus className="shrink-0 rounded-full bg-white/20 p-1" size={26} aria-hidden="true" />
+            <span>{t('manage.withdrawTab')}</span>
+          </button>
+        </div>
+      )}
 
       {isChild && (
         <QuickActions
@@ -355,15 +356,9 @@ export function Wallet() {
       {isChild && activeModal === 'request' && (
         <RequestMoneyModal onClose={() => setActiveModal(null)} currencyCode={currencyCode} />
       )}
-      {isParent && activeModal === 'add' && targetMember && (
+      {isParent && (activeModal === 'add' || activeModal === 'withdraw') && targetMember && (
         <AddMoneyModal
-          child={targetMember}
-          onClose={() => setActiveModal(null)}
-          currencyCode={currencyCode}
-        />
-      )}
-      {isParent && activeModal === 'withdraw' && targetMember && (
-        <AddMoneyModal
+          initialMode={activeModal}
           child={targetMember}
           onClose={() => setActiveModal(null)}
           currencyCode={currencyCode}
