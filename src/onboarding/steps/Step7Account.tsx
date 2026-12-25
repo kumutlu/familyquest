@@ -22,7 +22,6 @@ export function Step7Account({ draft, onGoogle, onEmail, authError, onStartOver,
   const relationshipLabel = draft.parentRoleDisplay
     ? t(`s3.options.${draft.parentRoleDisplay as 'mum' | 'dad' | 'parent' | 'carer' | 'grandparent' | 'other'}`)
     : t('s3.options.parent');
-  const child = draft.childFirstName?.trim() || '—';
   const family = draft.familyName.trim() || '—';
 
   if (authError) {
@@ -41,7 +40,6 @@ export function Step7Account({ draft, onGoogle, onEmail, authError, onStartOver,
         <p className="font-semibold text-gray-800 dark:text-slate-100">
           {t('s7.summaryParent', { parent, relationship: relationshipLabel })}
         </p>
-        <p className="text-gray-600 dark:text-slate-300">{t('s7.summaryChild', { child })}</p>
         <p className="text-gray-600 dark:text-slate-300">{t('s7.summaryFamily', { family })}</p>
       </div>
 

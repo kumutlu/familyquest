@@ -66,7 +66,7 @@ export function Step6FamilyName({ draft, patch, onNext, onBack }: Step6Props) {
           </button>
         ) : null}
         <div className="flex flex-col gap-3 min-[400px]:flex-row min-[400px]:items-center">
-          <Button variant="secondary" onClick={onBack}>
+          <Button type="button" variant="secondary" onClick={onBack}>
             {t('s6.back')}
           </Button>
           <Button type="submit" size="lg" className="flex-1" disabled={!canContinue}>

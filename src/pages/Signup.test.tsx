@@ -37,6 +37,7 @@ vi.mock('../store/useStore', () => ({
   useStore: (selector: any) => selector(storeState),
 }));
 
+import { createEmptyDraft, saveDraft } from '../onboarding/lib/onboardingDraft';
 import { Signup } from './Signup';
 import { capturePendingInvite, readPendingInvite } from '../auth/pendingInviteIntent';
 import {
@@ -52,9 +53,6 @@ function renderSignup(path = '/signup') {
   );
 }
 
-// The Signup form labels are not programmatically associated with their inputs
-// (no htmlFor/id), so we reach the inputs through the form element. The inputs
-// appear in DOM order: [name, email, password].
 function getSignupInputs(): HTMLInputElement[] {
   const label = screen.getByText(/display name/i);
   const form = label.closest('form') as HTMLFormElement;
@@ -74,6 +72,15 @@ beforeEach(async () => {
 });
 
 describe('Signup — validated authentication return', () => {
+  it('carries the parent name only from the onboarding route', () => {
+    saveDraft({ ...createEmptyDraft('s7'), parentFirstName: 'Sam', authProvider: 'email' });
+    const view = renderSignup('/signup?next=/onboarding');
+    expect(screen.getByLabelText(/display name/i)).toHaveValue('Sam');
+    view.unmount();
+    renderSignup();
+    expect(screen.getByLabelText(/display name/i)).toHaveValue('');
+  });
+
   it('rejects malformed email locally before calling Firebase', async () => {
     const user = userEvent.setup();
     renderSignup();

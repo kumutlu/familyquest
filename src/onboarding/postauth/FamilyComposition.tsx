@@ -12,7 +12,7 @@ import {
   PROFILE_WAIT_MS,
   SETUP_WAIT_MS,
 } from '../lib/onboardingErrors';
-import { saveDraft, type OnboardingDraft } from '../lib/onboardingDraft';
+import { createOnboardingRequestId, saveDraft, type OnboardingDraft } from '../lib/onboardingDraft';
 import { recordE2ETimeline } from '../../lib/e2eDiagnostics';
 import { readCreateFamilyIntent } from '../../auth/createFamilyIntent';
 
@@ -25,7 +25,7 @@ interface FamilyCompositionProps {
 }
 
 /**
- * P1 — Family composition. Runs the idempotent family + first-child creation
+ * P1 — Family composition. Creates only the family
  * once the *authoritative* user document is confirmed available on the server
  * (see PRIORITY 0 race fix), then offers optional "Add another child" and
  * "Invite another parent".
@@ -53,6 +53,9 @@ export function FamilyComposition({ draft, patch, goNext, deps, onFinish }: Fami
   const [extraChildren, setExtraChildren] = useState<string[]>([]);
   const [showAddChild, setShowAddChild] = useState(false);
   const [newChildName, setNewChildName] = useState('');
+  const [addingChild, setAddingChild] = useState(false);
+  const [childError, setChildError] = useState(false);
+  const childRequest = useRef<{ name: string; id: string } | null>(null);
   const [showAdultInvite, setShowAdultInvite] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
 
@@ -157,17 +160,30 @@ export function FamilyComposition({ draft, patch, goNext, deps, onFinish }: Fami
   const handleAddChild = async (event: React.FormEvent) => {
     event.preventDefault();
     const name = newChildName.trim();
-    if (!name || !draft.familyId) return;
+    if (!name || !draft.familyId || addingChild) return;
+    if (childRequest.current?.name !== name) {
+      childRequest.current = { name, id: createOnboardingRequestId() };
+    }
+    setChildError(false);
+    setAddingChild(true);
     try {
-      await deps.createManagedMember(draft.familyId, 'child', name);
+      await withBoundedTimeout(
+        deps.createManagedMember(draft.familyId, 'child', name, undefined, { clientReqId: childRequest.current.id }),
+        SETUP_WAIT_MS,
+        t('errors.offline'),
+      );
+      childRequest.current = null;
       setExtraChildren(prev => [...prev, name]);
       setNewChildName('');
       setShowAddChild(false);
     } catch {
-      setError(t('errors.childFailed'));
+      setChildError(true);
+    } finally {
+      setAddingChild(false);
     }
   };
 
+  const addLabel = firstChild || extraChildren.length ? t('p1.addChild') : t('p1.addFirstChild');
   const handleInvite = () => setShowAdultInvite(true);
 
   const showError = phase === 'error' && Boolean(error);
@@ -224,24 +240,26 @@ export function FamilyComposition({ draft, patch, goNext, deps, onFinish }: Fami
 
       <div className="mt-4 flex flex-col gap-2">
         {showAddChild ? (
-          <form onSubmit={handleAddChild} className="flex items-center gap-2">
+          <form onSubmit={handleAddChild} className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <input
               type="text"
+              disabled={addingChild}
               value={newChildName}
               onChange={(event) => setNewChildName(event.target.value)}
               placeholder={t('s4.placeholder')}
               aria-label={t('s4.label')}
-              className="min-h-11 flex-1 rounded-xl border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="min-h-11 min-w-0 flex-1 rounded-xl border border-gray-300 bg-white px-3 py-2 text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
-            <Button type="submit" disabled={!newChildName.trim()}>
-              {t('p1.addChild')}
+            <Button type="submit" disabled={addingChild || !newChildName.trim()}>
+              {addLabel}
             </Button>
           </form>
         ) : (
-          <Button variant="secondary" onClick={() => setShowAddChild(true)} disabled={creating}>
-            {t('p1.addChild')}
+          <Button variant="secondary" onClick={() => setShowAddChild(true)} disabled={creating || addingChild}>
+            {addLabel}
           </Button>
         )}
+        {childError && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{t('errors.childFailed')}</p>}
         <Button variant="secondary" onClick={handleInvite}>
           {t('p1.inviteParent')}
         </Button>
@@ -254,10 +272,10 @@ export function FamilyComposition({ draft, patch, goNext, deps, onFinish }: Fami
       )}
 
       <div className="mt-6 flex flex-col gap-3 min-[400px]:flex-row min-[400px]:items-center">
-        <Button variant="secondary" onClick={onFinish ?? goNext} disabled={creating}>
+        <Button variant="secondary" onClick={onFinish ?? goNext} disabled={creating || addingChild}>
           {t('p1.skip')}
         </Button>
-        <Button size="lg" className="flex-1" onClick={onFinish ?? goNext} disabled={creating}>
+        <Button size="lg" className="flex-1" onClick={onFinish ?? goNext} disabled={creating || addingChild}>
           {t('p1.continue')}
         </Button>
       </div>

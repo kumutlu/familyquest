@@ -45,7 +45,7 @@ export interface OnboardingDraft {
   updatedAt: number;
 }
 
-function createOnboardingRequestId(): string {
+export function createOnboardingRequestId(): string {
   const randomUUID = globalThis.crypto?.randomUUID?.bind(globalThis.crypto);
   if (randomUUID) return randomUUID();
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;

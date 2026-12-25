@@ -6,7 +6,7 @@ import { createElement } from 'react';
 import i18n from '../i18n/config';
 import { clearCreateFamilyIntent, readCreateFamilyIntent, startCreateFamilyIntent } from '../auth/createFamilyIntent';
 import { useStore } from '../store/useStore';
-import { clearDraft, saveDraft } from './lib/onboardingDraft';
+import { createEmptyDraft, clearDraft, saveDraft } from './lib/onboardingDraft';
 
 const navigate = vi.fn();
 const api = vi.hoisted(() => ({
@@ -100,6 +100,48 @@ beforeEach(async () => {
 });
 
 describe('OnboardingFlow — public route & guards', () => {
+  it('submits the family name on Enter and keeps Back as a separate action', async () => {
+    const user = userEvent.setup();
+    saveDraft({ ...createEmptyDraft('s6'), parentFirstName: 'Sam', parentRoleDisplay: 'parent' });
+    renderFlow();
+    await user.type(screen.getByLabelText(/family name/i), 'Maple{Enter}');
+    expect(screen.getByText('Maple')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^back$/i }));
+    expect(screen.getByLabelText(/family name/i)).toHaveValue('Maple');
+    await user.click(screen.getByRole('button', { name: /^back$/i }));
+    expect(screen.getByRole('radio', { name: 'Parent' })).toBeInTheDocument();
+  });
+
+  it('summarises only the family and parent before signup', () => {
+    saveDraft({ ...createEmptyDraft('s7'), parentFirstName: 'Sam', parentRoleDisplay: 'parent', familyName: 'Maple' });
+    renderFlow();
+    expect(screen.getByText('Sam · Parent')).toBeInTheDocument();
+    expect(screen.getByText('Maple')).toBeInTheDocument();
+    expect(screen.queryByText(/· Child/)).not.toBeInTheDocument();
+  });
+
+  it('keeps child entry open on failure and reuses the request on retry', async () => {
+    const user = userEvent.setup();
+    saveDraft({ ...createEmptyDraft('p1'), familyId: 'family-1', parentFirstName: 'Sam' });
+    startCreateFamilyIntent('auth-uid-1');
+    await setStore({ authStatus: 'authenticated', authUser: { uid: 'auth-uid-1' },
+      currentUser: { id: 'auth-uid-1', role: 'owner', familyId: 'family-1' } });
+    renderFlow('/onboarding?mode=create');
+    await user.click(await screen.findByRole('button', { name: 'Add a child' }));
+    api.createManagedMember.mockRejectedValueOnce(new Error('unavailable'));
+    const input = screen.getByRole('textbox');
+    await user.type(input, 'Robin{Enter}');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(input).toHaveValue('Robin');
+    await user.click(screen.getByRole('button', { name: 'Add a child' }));
+    expect(await screen.findByText('Robin')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(api.createManagedMember).toHaveBeenCalledTimes(2);
+    expect(api.createManagedMember.mock.calls[0][4]).toEqual({ clientReqId: expect.any(String) });
+    expect(api.createManagedMember.mock.calls[1]).toEqual(api.createManagedMember.mock.calls[0]);
+    expect(screen.getByRole('button', { name: 'Add another child' })).toBeEnabled();
+  });
+
   it('renders Step 1 for an unauthenticated visitor', () => {
     renderFlow();
     expect(screen.getByRole('button', { name: /set up your family/i })).toBeInTheDocument();
@@ -296,45 +338,29 @@ describe('OnboardingFlow — Step 1 (Refined Queki front door)', () => {
   });
 });
 
-describe('OnboardingFlow — Sign out (S2 control)', () => {
-  it('signs out via Firebase and returns to /login (replace), so it is not a no-op', async () => {
+describe('OnboardingFlow — return and recovery', () => {
+  it('lets a signed-out visitor go back without signing out', async () => {
     const user = userEvent.setup();
     renderFlow();
-
-    // Advance to Step 2, where the Sign out control lives.
     await user.click(screen.getByRole('button', { name: /set up your family/i }));
-    const signOutButton = await screen.findByRole('button', { name: /sign out/i });
-    await user.click(signOutButton);
-
-    // 1) The canonical Firebase sign-out path is actually executed.
-    await waitFor(() => expect(api.signOut).toHaveBeenCalledTimes(1));
-    // 2) The user leaves onboarding and lands on the signed-out entry
-    //    experience. `replace` prevents Back from silently restoring the
-    //    authenticated onboarding session.
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/login', { replace: true }));
+    expect(screen.queryByRole('button', { name: /sign out/i })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /back/i }));
+    expect(screen.getByRole('button', { name: /join a family/i })).toBeInTheDocument();
+    expect(api.signOut).not.toHaveBeenCalled();
+    expect(readCreateFamilyIntent('auth-uid-1')).toBeNull();
   });
 
-  it('does not strand the user if sign-out fails — still returns to /login', async () => {
-    const user = userEvent.setup();
-    api.signOut.mockRejectedValueOnce(new Error('network'));
-    renderFlow();
-    await user.click(screen.getByRole('button', { name: /set up your family/i }));
-    const signOutButton = await screen.findByRole('button', { name: /sign out/i });
-    await user.click(signOutButton);
-
-    await waitFor(() => expect(api.signOut).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/login', { replace: true }));
-  });
-
-  it('clears a create-family intent before signing out', async () => {
+  it.each([false, true])('offers sign out after profile loading fails (sign-out error %s)', async fail => {
     const user = userEvent.setup();
     startCreateFamilyIntent('auth-uid-1');
-    renderFlow();
-
-    await user.click(screen.getByRole('button', { name: /set up your family/i }));
-    await user.click(await screen.findByRole('button', { name: /sign out/i }));
-
+    if (fail) api.signOut.mockRejectedValueOnce(new Error('network'));
+    await setStore({ authStatus: 'authenticated', authUser: { uid: 'auth-uid-1' },
+      bootstrapError: 'unavailable', profileServerConfirmed: false });
+    renderFlow('/onboarding?mode=create');
+    expect(screen.getByRole('button', { name: /retry/i })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: /sign out/i }));
     await waitFor(() => expect(api.signOut).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/login', { replace: true }));
     expect(readCreateFamilyIntent('auth-uid-1')).toBeNull();
   });
 });

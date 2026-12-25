@@ -8,10 +8,10 @@ interface Step2Props {
   draft: OnboardingDraft;
   patch: (partial: Partial<OnboardingDraft>) => void;
   onNext: () => void;
-  onSignOut: () => void;
+  onBack: () => void;
 }
 
-export function Step2ParentName({ draft, patch, onNext, onSignOut }: Step2Props) {
+export function Step2ParentName({ draft, patch, onNext, onBack }: Step2Props) {
   const { t } = useTranslation('onboarding');
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -56,10 +56,10 @@ export function Step2ParentName({ draft, patch, onNext, onSignOut }: Step2Props)
       </form>
       <button
         type="button"
-        onClick={onSignOut}
+        onClick={onBack}
         className="mt-4 min-h-11 w-full text-center text-sm text-gray-400 hover:text-gray-600 dark:text-slate-500 dark:hover:text-slate-300"
       >
-        {t('s2.signOut')}
+        {t('s3.back')}
       </button>
     </OnboardingCard>
   );

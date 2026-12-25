@@ -10,7 +10,7 @@ import {
   createTask,
 } from '../lib/api';
 import { useOnboardingMachine } from './useOnboardingMachine';
-import { PRE_AUTH_STEPS, POST_AUTH_STEPS } from './lib/onboardingDraft';
+import { PRE_AUTH_STEPS, POST_AUTH_STEPS, saveDraft } from './lib/onboardingDraft';
 import { recordOnboardingEvent } from './lib/onboardingAnalytics';
 import {
   capturePreAuthCreateFamilySelection,
@@ -175,6 +175,21 @@ export function OnboardingFlow({
     prevTaskId.current = draft.firstTaskId;
   }, [draft.firstTaskId]);
 
+  const handleSignOut = async () => {
+    clearCreateFamilyIntent();
+    reset();
+    onCreationJourneyEnded?.();
+    try {
+      await signOut();
+    } catch {
+      // The session is being torn down regardless; we still return the user to
+      // the signed-out entry experience below. Swallow so a failed sign-out
+      // never surfaces as an unhandled rejection.
+    } finally {
+      navigate('/login', { replace: true });
+    }
+  };
+
   // --- Internal guards (mirror AppLayout, but for the public route) ---
   // Authoritative established-family membership always wins over a stale
   // persisted draft. Once the server-confirmed profile carries a familyId that
@@ -226,6 +241,9 @@ export function OnboardingFlow({
             message={t('errors.profileUnavailable')}
             onRetry={() => useStore.getState().retryBootstrap()}
           />
+          <button type="button" onClick={handleSignOut} className="mt-4 min-h-11 w-full text-sm text-gray-700 dark:text-slate-300">
+            {t('s2.signOut')}
+          </button>
         </OnboardingShell>
       );
     }
@@ -265,7 +283,8 @@ export function OnboardingFlow({
   };
 
   const handleEmail = () => {
-    patch({ authProvider: 'email' });
+    // Navigation can unmount this component before the persistence effect runs.
+    saveDraft({ ...draft, authProvider: 'email', updatedAt: Date.now() });
     recordOnboardingEvent('onboarding_auth_started', { authProvider: 'email' });
     // Return to onboarding after signup so the post-auth setup (P1–P3) resumes.
     navigate('/signup?next=/onboarding');
@@ -284,26 +303,6 @@ export function OnboardingFlow({
   const startOver = () => {
     clearCreateFamilyIntent();
     reset();
-  };
-
-  // Canonical sign-out for the authenticated onboarding screen (Step 2).
-  // We must navigate away afterwards: calling `signOut()` alone signs the
-  // Firebase session out, but the onboarding draft step (e.g. S2) stays put and
-  // re-renders identically, so sign-out would appear to "do nothing". Navigating
-  // to /login (replace) returns the user to the signed-out entry experience and
-  // prevents browser Back from silently restoring an authenticated session.
-  const handleSignOut = async () => {
-    clearCreateFamilyIntent();
-    onCreationJourneyEnded?.();
-    try {
-      await signOut();
-    } catch {
-      // The session is being torn down regardless; we still return the user to
-      // the signed-out entry experience below. Swallow so a failed sign-out
-      // never surfaces as an unhandled rejection.
-    } finally {
-      navigate('/login', { replace: true });
-    }
   };
 
   const handleFinish = () => {
@@ -330,7 +329,7 @@ export function OnboardingFlow({
         return <Step1ValueProposition onNext={handleCreateJourneySelected} onLogin={() => leaveCreateJourney('/login')} onJoin={() => leaveCreateJourney('/join-family')} />;
       case 's2':
         return (
-          <Step2ParentName draft={draft} patch={patch} onNext={goNext} onSignOut={handleSignOut} />
+          <Step2ParentName draft={draft} patch={patch} onNext={goNext} onBack={startOver} />
         );
       case 's3':
         return <Step3Relationship draft={draft} patch={patch} onNext={goNext} onBack={goBack} />;

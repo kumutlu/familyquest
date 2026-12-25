@@ -59,7 +59,7 @@ test.describe('Family Onboarding & Child Management Full Matrix', () => {
     // S6: Family Name (S4 and S5 are skipped in redesign!)
     await expect(page.getByRole('heading', { name: /every family needs a name/i })).toBeVisible({ timeout: 10000 });
     await page.getByLabel(/family name/i).fill(data.family);
-    await page.getByRole('button', { name: /^continue$/i }).click();
+    await page.getByLabel(/family name/i).press('Enter');
 
     // S7: Account & Signup
     await expect(page.getByRole('heading', { name: /your family is ready/i })).toBeVisible();
@@ -67,7 +67,7 @@ test.describe('Family Onboarding & Child Management Full Matrix', () => {
 
     // Signup form
     await expect(page).toHaveURL(/\/signup/, { timeout: 15000 });
-    await page.locator('input[type="text"]').fill(data.parent);
+    await expect(page.getByLabel(/display name/i)).toHaveValue(data.parent);
     await page.locator('input[type="email"]').fill(data.email);
     await page.locator('input[type="password"]').fill(data.password);
     await page.getByRole('button', { name: /sign up/i }).click();

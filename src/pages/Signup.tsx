@@ -11,12 +11,12 @@ import { FamilyHomeScene } from '../onboarding/visuals/OnboardingScenes';
 import { bindPendingInviteToUid, readPendingInvite } from '../auth/pendingInviteIntent';
 import { safeInternalReturnPath } from '../lib/googleRedirectAuth';
 import { mapAuthErrorKey } from '../auth/authErrorMessage';
+import { loadDraft } from '../onboarding/lib/onboardingDraft';
 import { readCreateFamilyIntent } from '../auth/createFamilyIntent';
 import { normalizeAndValidateEmail } from '../auth/emailVerification';
 
 export function Signup() {
   const { t } = useTranslation(['auth', 'common']);
-  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -32,6 +32,13 @@ export function Signup() {
   // value is validated to avoid an open redirect.
   const returnTo = safeInternalReturnPath(new URLSearchParams(location.search).get('next'));
   const pendingInvite = readPendingInvite();
+  const [name, setName] = useState(() => {
+    if (returnTo !== '/onboarding' || pendingInvite) return '';
+    const draft = loadDraft();
+    return draft?.step === 's7' && draft.authProvider === 'email'
+      ? draft.parentFirstName?.trim() ?? ''
+      : '';
+  });
   const pendingInvitePath = pendingInvite
     ? `/invite/${encodeURIComponent(pendingInvite.token)}`
     : null;
@@ -112,23 +119,23 @@ export function Signup() {
         <div className="rounded-[1.75rem] border border-white/80 bg-white/90 px-5 py-7 shadow-xl backdrop-blur dark:border-slate-700 dark:bg-slate-900/90 sm:px-8">
           <form className="space-y-6" onSubmit={handleSignup}>
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300">{t('auth:displayName')}</label>
+              <label htmlFor="signup-text" className="block text-sm font-medium text-gray-700 dark:text-slate-300">{t('auth:displayName')}</label>
               <div className="mt-1">
-                <input type="text" required value={name} onChange={e => setName(e.target.value)} className={inputClass} />
+                <input id="signup-text" autoComplete="name" type="text" required value={name} onChange={e => setName(e.target.value)} className={inputClass} />
               </div>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300">{t('auth:emailAddress')}</label>
+              <label htmlFor="signup-email" className="block text-sm font-medium text-gray-700 dark:text-slate-300">{t('auth:emailAddress')}</label>
               <div className="mt-1">
-                <input type="email" required value={email} onChange={e => setEmail(e.target.value)} className={inputClass} />
+                <input id="signup-email" autoComplete="email" type="email" required value={email} onChange={e => setEmail(e.target.value)} className={inputClass} />
               </div>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-slate-300">{t('auth:password')}</label>
+              <label htmlFor="signup-password" className="block text-sm font-medium text-gray-700 dark:text-slate-300">{t('auth:password')}</label>
               <div className="mt-1">
-                <input type="password" required value={password} onChange={e => setPassword(e.target.value)} className={inputClass} />
+                <input id="signup-password" autoComplete="new-password" type="password" required value={password} onChange={e => setPassword(e.target.value)} className={inputClass} />
               </div>
             </div>
 
