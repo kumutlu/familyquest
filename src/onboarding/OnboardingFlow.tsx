@@ -32,17 +32,7 @@ import { Step7Account } from './steps/Step7Account';
 import { FamilyComposition } from './postauth/FamilyComposition';
 import { FirstTask } from './postauth/FirstTask';
 import { Success } from './postauth/Success';
-import { OnboardingVisual } from './components/OnboardingVisual';
-import {
-  ChildJoinScene,
-  FamilyIdentityScene,
-  FamilyHomeScene,
-  FamilyMembersScene,
-  InvitationScene,
-  JourneyScene,
-  ProfileScene,
-  SuccessScene,
-} from './visuals/OnboardingScenes';
+import { FamilyArtwork } from './visuals/FamilyArtwork';
 
 const GOOGLE_CANCELLED_MESSAGE = 'Google sign-in could not be completed. Please try again.';
 
@@ -97,6 +87,7 @@ export function OnboardingFlow({
   const currentFamilyId = currentUser?.familyId ?? null;
   const { draft, goNext, goBack, setStep, patch, reset } = useOnboardingMachine(currentFamilyId);
 
+  const [childAdded, setChildAdded] = useState(false);
   const [localAuthError, setLocalAuthError] = useState<string | null>(null);
 
   const inPostAuth = POST_AUTH_STEPS.includes(draft.step);
@@ -351,7 +342,7 @@ export function OnboardingFlow({
           />
         );
       case 'p1':
-        return <FamilyComposition draft={draft} patch={patch} goNext={handleFinish} deps={deps} onFinish={handleFinish} />;
+        return <FamilyComposition onChildAdded={() => setChildAdded(true)} draft={draft} patch={patch} goNext={handleFinish} deps={deps} onFinish={handleFinish} />;
       case 'p2':
         return <FirstTask draft={draft} patch={patch} goNext={goNext} goBack={goBack} deps={deps} />;
       case 'p3':
@@ -361,29 +352,24 @@ export function OnboardingFlow({
     }
   };
 
-  const visual = (() => {
-    const scene = (() => {
-      switch (draft.step) {
-        case 's1': return <FamilyHomeScene label={t('visuals.welcome')} />;
-        case 's2':
-        case 's3': return <ProfileScene label={t('visuals.parent')} />;
-        case 's4': return <ChildJoinScene label={t('visuals.family')} />;
-        case 'p1': return <FamilyMembersScene label={t('visuals.family')} />;
-        case 's5':
-        case 'p2': return <JourneyScene label={t('visuals.journey')} />;
-        case 's6': return <FamilyIdentityScene label={t('visuals.home')} />;
-        case 's7': return <InvitationScene label={t('visuals.account')} />;
-        case 'p3': return <SuccessScene label={t('visuals.success')} />;
-      }
-    })();
-    return <OnboardingVisual title={t('visuals.region')}>{scene}</OnboardingVisual>;
-  })();
+  const [scene, label] = ({
+    s1: ['welcome', t('visuals.welcome')],
+    s2: ['name', t('visuals.parent')],
+    s3: ['roles', t('visuals.family')],
+    s4: ['members', t('visuals.family')],
+    s5: ['review', t('visuals.family')],
+    s6: ['home', t('visuals.home')],
+    s7: ['review', t('visuals.family')],
+    p1: [childAdded ? 'success' : 'members', t('visuals.family')],
+    p2: ['members', t('visuals.family')],
+    p3: ['success', t('visuals.success')],
+  } as const)[draft.step];
 
   return (
     <OnboardingShell
       eyebrow={t('meta.title')}
       progress={progress}
-      visual={visual}
+      visual={<FamilyArtwork scene={scene} label={label} />}
       compact={draft.step === 's4' || draft.step === 'p1' || draft.step === 'p2'}
     >
       {renderStep()}

@@ -3,8 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../components/ui/Button';
 import { PublicAuthShell } from '../onboarding/components/PublicAuthShell';
-import { OnboardingVisual } from '../onboarding/components/OnboardingVisual';
-import { FamilyHomeScene } from '../onboarding/visuals/OnboardingScenes';
+import { FamilyArtwork } from '../onboarding/visuals/FamilyArtwork';
 import { refreshEmailVerification, resendVerificationEmail, signOut } from '../lib/api';
 import { useStore } from '../store/useStore';
 import { readPendingInvite } from '../auth/pendingInviteIntent';
@@ -69,7 +68,8 @@ export function VerifyEmail() {
 
   return (
     <PublicAuthShell
-      visual={<OnboardingVisual title={t('verification.title')}><FamilyHomeScene label={t('verification.title')} /></OnboardingVisual>}
+      visual={<FamilyArtwork scene="account" label={t('verification.title')} />}
+      mobileVisual={<FamilyArtwork scene="account" label={t('verification.title')} />}
       visualTitle={t('verification.title')}
     >
       <div className="mx-auto max-w-lg rounded-[1.75rem] bg-white p-8 shadow-xl dark:bg-slate-900">

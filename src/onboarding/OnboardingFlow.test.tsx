@@ -133,8 +133,10 @@ describe('OnboardingFlow — public route & guards', () => {
     await user.type(input, 'Robin{Enter}');
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(input).toHaveValue('Robin');
+    expect(screen.getByRole('img')).toHaveAttribute('src', expect.stringContaining('members.webp'));
     await user.click(screen.getByRole('button', { name: 'Add a child' }));
     expect(await screen.findByText('Robin')).toBeInTheDocument();
+    expect(screen.getByRole('img')).toHaveAttribute('src', expect.stringContaining('success.webp'));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(api.createManagedMember).toHaveBeenCalledTimes(2);
     expect(api.createManagedMember.mock.calls[0][4]).toEqual({ clientReqId: expect.any(String) });

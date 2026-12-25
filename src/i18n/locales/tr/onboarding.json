@@ -35,7 +35,7 @@
     "signOut": "Çıkış yap"
   },
   "s3": {
-    "title": "Siz…",
+    "title": "Ailedeki rolünüz nedir?",
     "reassurance": "Bu, Queki'nin size hitap etme şekli — ebeveyn kontrollerinizi değiştirmez.",
     "continue": "Devam et",
     "back": "Geri",
@@ -44,7 +44,7 @@
       "dad": "Baba",
       "parent": "Ebeveyn",
       "carer": "Bakıcı",
-      "grandparent": "Büyükanne/Büyükbaba",
+      "grandparent": "Büyükanne / Büyükbaba",
       "other": "Diğer"
     }
   },

@@ -6,8 +6,7 @@ import { signUp, signInWithGoogle } from '../lib/api';
 import { useStore } from '../store/useStore';
 import { postAuthDestination } from '../lib/inviteLink';
 import { PublicAuthShell } from '../onboarding/components/PublicAuthShell';
-import { OnboardingVisual } from '../onboarding/components/OnboardingVisual';
-import { FamilyHomeScene } from '../onboarding/visuals/OnboardingScenes';
+import { FamilyArtwork } from '../onboarding/visuals/FamilyArtwork';
 import { bindPendingInviteToUid, readPendingInvite } from '../auth/pendingInviteIntent';
 import { safeInternalReturnPath } from '../lib/googleRedirectAuth';
 import { mapAuthErrorKey } from '../auth/authErrorMessage';
@@ -107,7 +106,8 @@ export function Signup() {
 
   return (
     <PublicAuthShell
-      visual={<OnboardingVisual title={t('auth:createParentAccount')}><FamilyHomeScene label={t('auth:createParentAccount')} /></OnboardingVisual>}
+      visual={<FamilyArtwork scene="account" label={t('auth:createParentAccount')} />}
+      mobileVisual={<FamilyArtwork scene="account" label={t('auth:createParentAccount')} />}
       visualTitle={t('auth:createParentAccount')}
     >
       <div className="text-center lg:text-left">

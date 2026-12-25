@@ -21,6 +21,7 @@ interface FamilyCompositionProps {
   patch: (partial: Partial<OnboardingDraft>) => void;
   goNext: () => void;
   deps: SetupDeps;
+  onChildAdded?: () => void;
   onFinish?: () => void;
 }
 
@@ -37,7 +38,7 @@ interface FamilyCompositionProps {
  * simulates an unmount, so setup is never left in a permanent disabled state and
  * is never executed twice.
  */
-export function FamilyComposition({ draft, patch, goNext, deps, onFinish }: FamilyCompositionProps) {
+export function FamilyComposition({ draft, patch, goNext, deps, onFinish, onChildAdded }: FamilyCompositionProps) {
   recordE2ETimeline('p1-render');
   const { t } = useTranslation('onboarding');
   const currentUser = useStore(state => state.currentUser);
@@ -176,6 +177,7 @@ export function FamilyComposition({ draft, patch, goNext, deps, onFinish }: Fami
       setExtraChildren(prev => [...prev, name]);
       setNewChildName('');
       setShowAddChild(false);
+      onChildAdded?.();
     } catch {
       setChildError(true);
     } finally {

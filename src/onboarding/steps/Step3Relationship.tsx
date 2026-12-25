@@ -41,14 +41,15 @@ export function Step3Relationship({ draft, patch, onNext, onBack }: Step3Props) 
   return (
     <OnboardingCard>
       <h1 className="text-2xl font-extrabold text-gray-900 dark:text-slate-50 sm:text-3xl">{t('s3.title')}</h1>
-      <div role="radiogroup" aria-label={t('s3.title')} className="mt-5 grid grid-cols-1 gap-2 min-[430px]:grid-cols-2">
+      <div role="radiogroup" aria-label={t('s3.title')} className="mt-5 grid auto-rows-fr grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))] gap-2.5">
         {RELATIONSHIP_OPTIONS.map(option => {
           const isSelected = selected === option.value;
           const Icon = OPTION_ICONS[option.key];
           return (
             <OnboardingChoiceCard
               key={option.key}
-              label={t(`s3.options.${option.key}`)}
+              className="min-w-0 [overflow-wrap:anywhere] [&>span:first-child]:size-8 [&>span:last-child]:size-5 [&_.font-bold]:whitespace-pre-line [&_.font-bold]:text-[15px] [&_.font-bold]:leading-tight"
+              label={t(`s3.options.${option.key}`).replace(' / ', '\n')}
               icon={<Icon className="h-5 w-5" />}
               selected={isSelected}
               onSelect={() => patch({ parentRoleDisplay: option.value })}

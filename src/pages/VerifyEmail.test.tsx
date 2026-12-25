@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n from '../i18n/config';
 
 const navigate = vi.hoisted(() => vi.fn());
@@ -17,7 +17,7 @@ vi.mock('../store/useStore', () => ({ useStore: (selector: any) => selector({ au
 import { VerifyEmail } from './VerifyEmail';
 import { capturePreAuthCreateFamilySelection, readCreateFamilyIntent } from '../auth/createFamilyIntent';
 import { capturePendingInvite } from '../auth/pendingInviteIntent';
-import { rememberPendingInvite } from '../lib/inviteLink';
+import { LEGACY_INVITE_COMPATIBILITY_CUTOFF_MS, rememberPendingInvite } from '../lib/inviteLink';
 
 const INVITE_TOKEN = 'CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws';
 
@@ -30,6 +30,7 @@ beforeEach(async () => {
 });
 
 describe('VerifyEmail', () => {
+  afterEach(() => { vi.useRealTimers(); });
   it('reloads authoritative auth state and resumes only when verified', async () => {
     api.refreshEmailVerification.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     const user = userEvent.setup();
@@ -75,14 +76,18 @@ describe('VerifyEmail', () => {
     expect(navigate).toHaveBeenCalledWith(`/invite/${INVITE_TOKEN}`, { replace: true });
   });
 
-  it('resumes a legacy join intent when no adult invitation is pending', async () => {
+  it.each([
+    [LEGACY_INVITE_COMPATIBILITY_CUTOFF_MS - 1, '/join?code=ABC123'],
+    [LEGACY_INVITE_COMPATIBILITY_CUTOFF_MS, '/'],
+  ] as const)('resumes a legacy invite only before its cutoff at %i', async (now, destination) => {
+    vi.setSystemTime(now);
     rememberPendingInvite('ABC123');
     api.refreshEmailVerification.mockResolvedValue(true);
 
     render(<MemoryRouter><VerifyEmail /></MemoryRouter>);
     await userEvent.click(screen.getByRole('button', { name: /i've verified/i }));
 
-    expect(navigate).toHaveBeenCalledWith('/join?code=ABC123', { replace: true });
+    expect(navigate).toHaveBeenCalledWith(destination, { replace: true });
   });
 
   it('signs out explicitly without exposing a Firebase error', async () => {
