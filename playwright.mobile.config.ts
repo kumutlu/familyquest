@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { loadEnv } from 'vite';
 
 /**
  * Permanent mobile regression suite.
@@ -13,6 +14,12 @@ import { defineConfig, devices } from '@playwright/test';
  */
 const baseURL = process.env.QUEKI_MOBILE_BASE_URL || 'http://localhost:5174';
 const usesExternalServer = !!process.env.QUEKI_MOBILE_BASE_URL;
+const env = {
+  ...loadEnv('production', process.cwd(), 'VITE_'),
+  ...loadEnv('development', process.cwd(), 'VITE_'),
+  ...process.env,
+  VITE_USE_FIREBASE_EMULATOR: 'true',
+};
 
 const touch = { hasTouch: true, isMobile: true, deviceScaleFactor: 3 };
 
@@ -49,6 +56,7 @@ export default defineConfig({
           command: 'VITE_USE_FIREBASE_EMULATOR=true npm run dev -- --port 5174',
           port: 5174,
           reuseExistingServer: true,
+          env,
         },
       }),
 });
