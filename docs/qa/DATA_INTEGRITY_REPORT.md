@@ -1,76 +1,29 @@
-# Queki — Data Integrity & Reconciliation Report
+# Queki — Data Integrity & Reconciliation Report (Updated — Phase 2 Category A)
 
 - **Repository:** `kumutlu/familyquest` (`todo-theme`)
-- **Starting SHA:** `20d1e3a`
-- **Scope:** Isolated Firebase emulators only (zero production data accessed or modified; zero experimental V4 writers enabled).
+- **Starting SHA:** `a66d55b` (Phase 2)
+- **Scope:** Isolated Firebase Auth, Firestore, and Cloud Functions emulators only (zero production data touched; zero experimental V4 writers enabled).
 
-## 1. Financial Reconciliation (Exact Integer Minor Units — GBP Pence)
+> **Correction Notice (Phase 2 Section 0):** Phase 1's version of this document cited local TypeScript arithmetic from `tests/e2e/quekiFullAppQa.spec.ts` (Category E) as PASS evidence for points, wallet, and sibling-transfer reconciliation. **Those Phase 1 Category E claims are retracted.** All sequences below are now **Category A — verified through live Queki UI + emulator backend + independent Firestore REST before/after reads** in `tests/e2e/quekiRealTransactionsQa.spec.ts` (**6/6 PASS**). Full per-step evidence is in [`REAL_TRANSACTION_EVIDENCE.md`](./REAL_TRANSACTION_EVIDENCE.md).
 
-All monetary amounts in Queki wallets, sibling transfers, and savings goals are represented as integer minor units (pence). No floating-point rounding drift was observed.
+## 1. Real Financial Reconciliation (Integer GBP Pence — Category A)
 
-### A. Single Child Wallet Arithmetic Sequence (Baseline Verification)
-| Step | Delta (pence) | Expected Balance (pence) | Formatted | Verification |
-| --- | ---: | ---: | --- | --- |
-| Starting balance | 0 | 5000 | £50.00 | PASS |
-| Deposit | +1000 | 6000 | £60.00 | PASS |
-| Withdrawal | -550 | 5450 | £54.50 | PASS |
-| Sibling transfer out | -1225 | 4225 | £42.25 | PASS |
-| Savings goal contribution | -725 | 3500 | £35.00 | PASS |
+- **`11B` Single-child wallet sequence:** `5000p → 6000p (+£10 deposit) → 5450p (-£5.50 parent withdrawal*) → 4225p (-£12.25 approved sibling transfer to Ada) → 3500p (-£7.25 family goal contribution)` (**£35.00**, exact integer pence, persisted after reload, `walletTransactionDocs: 5`). *(\*Child-initiated wallet cash withdrawal request is `UNSUPPORTED` in UI.)*
+- **`11C` Sibling-to-sibling transfer conservation:** Efe `3000 → 2250`, Ada `1000 → 1750`, Can `500 → 500`. Total family wallet value: `4500p → 4500p` (`£45.00` conserved). Double-click on Confirm created **`1`** `transfer_requests` doc. Live UI updated on both devices without reload.
+- **`11D` Savings goal real UI creation & contributions:** `£100.00` goal created in UI (focus retained on both Fixed & Percentage inputs). Efe `£20` (`5000→3000`), Ada `£15` (`3000→1500`), Parent `£25` → `goal.currentAmountPence = 6000` (`£60.00`, `aria-valuenow="60"`, `3` contribution docs).
+- **`11E` Reversals & audit preservation:** Reversed reward redemption (-25 pts), behaviour bonus (+10 pts via `/family/:childId`), and wallet deposit (+£10). Restored `wallet: 5000p`, `rewardPoints: 100`, created `3` reversal docs, preserved originals (`walletTransactions: 3`, `behaviourEvents: 1`, `redemptions: 1`).
+- **Additional live UI suites verified:** `wallets.spec.ts` (**3/3**), `goals.spec.ts` (**5/5**), `goalFlow.spec.ts` (**3/3**, incl. `BUG-024` manual match proposal), `theme-shop.spec.ts` (**3/3**).
 
-### B. Sibling-to-Sibling Transfer Conservation
-| Child | Before (pence) | Transfer | After (pence) | Formatted |
-| --- | ---: | ---: | ---: | --- |
-| Efe (14) | 3000 (£30.00) | -750 (-£7.50) | 2250 | £22.50 |
-| Ada (11) | 1000 (£10.00) | +750 (+£7.50) | 1750 | £17.50 |
-| Can (8) | 500 (£5.00) | 0 | 500 | £5.00 |
-| **Total Family Value** | **4500 (£45.00)** | **0** | **4500** | **£45.00** (Conserved) |
+## 2. Real Gamification Points & Authoritative `lifetimeXP` (Category A)
 
-### C. Live Emulator UI Financial Evidence
-- **Goals Mobile Create Flow (`tests/e2e/goals.spec.ts:51`):** Parent created `"Seeded Holiday"` with target `£100.00` and fixed parent seed `£30.00`; UI confirmed `£30.00` saved. **PASS (5.3s)**.
-- **Goals Focus & Progress (`tests/e2e/quekiFullAppQa.spec.ts`):**
-  - Target `£100.00`, contributed `£60.00` (60%) displayed accurately after reload.
-  - Cursor focus remained inside both **Fixed amount** (`"25"`) and **Percentage** (`"15"`) inputs while typing sequentially (zero jump back to Title input).
-- **Theme Shop Real Purchase (`tests/e2e/theme-shop.spec.ts`):**
-  - Theme of the Week (`Space Explorer`) applied free without granting ownership and expired safely.
-  - Real purchase deducted points once, granted ownership, applied theme, and persisted across full reload. **PASS (3/3)**.
-- **6-Month Scale Simulation Wallet Conservation (`tests/e2e/quekiLargeDataQa.spec.ts`):**
-  - 5 children × `£50.00` (`5000p`) across 1,000 wallet transactions -> authoritative Firestore REST sum = **`25000p` (`£250.00`)**, exact match to expected `25000p`. **PASS**.
-- **Duplicate Wallets / Profiles Check (`tests/e2e/quekiFullAppQa.spec.ts`):**
-  - Family A contained exactly **3** child wallets (`Efe`, `Ada`, `Can`) — zero duplicate wallets or profiles created.
+- **`11A` Spendable points:** `100 → 120 (Task A +20) → 150 (Task B +30) → 160 (Behaviour +10) → 145 (Penalty -15) → 105 (Reward redeem -40)`.
+- **Authoritative `lifetimeXP` (from immutable `gamification_events`):** Baseline seeded `500` (without ledger) converged on Task A approval to **`95`** (`20` task + `25` Daily Goal + `50` Perfect Day), then `95 → 125 (+30) → 135 (+10) → 135 (-15 pts penalty) → 135 (-40 pts redeem)`. **Spending points never reduced `lifetimeXP`.**
+- **Backend Suites:**
+  - `npm run test:functions:gamification` (`tests/functions/gamification.integration.test.ts`): **15/15 PASS** (`BUG-014` resolved).
+  - `functions/src` backend + emulator tests: **87/87 files, 970/970 PASS** (85/87 in shared parallel run + `legacyQrRepair` 1/1 on `demo-qr-review` + `rebuildFunction` 18/18 isolated).
 
-## 2. Gamification Points & Lifetime XP Reconciliation
+## 3. History Distinguishability (`"Auction"` Regression)
+- Seeded `"Auction"` `£4.00` cash withdrawal and `"Auction"` `500`-pt reward redemption both rendered distinctly on `/history` (`quekiFullAppQa.spec.ts`).
 
-### A. Numerical Sequence Check
-| Step | Spendable Δ | Spendable Balance | Lifetime XP Δ | Lifetime XP |
-| --- | ---: | ---: | ---: | ---: |
-| Start (seeded) | 0 | 100 | 0 | 500 |
-| Task A approved | +20 | 120 | +20 | 520 |
-| Task B approved | +30 | 150 | +30 | 550 |
-| Manual behaviour reward | +10 | 160 | +10 | 560 |
-| Manual penalty | -15 | 145 | 0 | 560 |
-| Reward redemption | -40 | **105** | 0 | **560** |
-
-> Spending 40 points on a reward reduces spendable points (`145 -> 105`) without reducing `lifetimeXP` (`560`).
-
-### B. Backend Emulator Tests (`npm --prefix functions run test` with Firestore + Auth emulators)
-- **85/87 files, 967/969 tests PASSED** — including `avatarUnlock`, `behaviour`, `dayFinalization`, `manualAdjustment`, `repository`, `reversal`, `rewardRedemption`, `taskApproval`, `adultInvitations`, `childLogin`, `familyDeletion`, and `stage7`.
-- **2 harness-only failures (documented in `BUG_REGISTER.md`):**
-  - `legacyQrRepair.emulator.test.ts`: omits `FIREBASE_WEB_API_KEY` / `verifyPassword` stub when calling `signInChildImpl`.
-  - `routeResolver.emulator.test.ts`: correctly halted by Stage 7 safety guard (`Stage7BlockedError: gate2: migration marker absent`).
-
-### C. `tests/functions/gamification.integration.test.ts` (`npm run test:functions:gamification`)
-- **12/15 PASSED, 3 FAILED** (pre-existing drift in the legacy/emulator integration test):
-  1. `projectionStatus` expected `'rebuilding'`, received `'rebuild_required'`.
-  2. Eligibility snapshot expected `{ 'task-1': 20 }`, received `{ 'task-1': 20, today: 99 }` (check day-boundary/UTC handling for tasks created "today"!).
-  3. Checkpoint rebuild expected `'published'`, received `'current'`.
-  *(Flagged as BUG-014 — P1/P2 investigation item prior to enabling any future V4 gamification cutover.)*
-
-## 3. History Distinguishability & Audit Trail (`"Auction"` Regression)
-- Seeded two same-title events in Family A (`tests/e2e/quekiFullAppQa.spec.ts`):
-  - `"Auction"` — `£4.00` (`400p`) cash withdrawal (`wallet_transactions`)
-  - `"Auction"` — `500`-point reward redemption (`redemptions`)
-- Verified `/history` rendered **both** events and clearly distinguished `£4.00` cash from `500` points without collapsing or overwriting audit history. **PASS**.
-
-## 4. Bootstrap & Index Integrity Fixes Applied
-- **`src/lib/bootstrapQueries.ts`:** Added missing `join_requests` `COLLECTION_GROUP` composite index (`uid ASC, status ASC`) to match `firestore.indexes.json` (`tests/config/firestoreIndexes.test.ts` PASS).
-- **`src/store/useStore.ts`:** Fixed race condition where a slower initial `getDocFromServer` returning `!exists()` after `onSnapshot` already resolved a valid user profile overwrote `currentUser` with `[Profile] not-found` (`tests/store/useStore.test.ts` 45/45 PASS).
+## 4. Negative-Detection Proof
+- `14-negative-proof`: asserting mismatched balance `3501` against observed `3500` and points `105` against observed `100` both threw.

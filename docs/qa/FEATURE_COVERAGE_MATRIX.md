@@ -1,71 +1,27 @@
-# Queki — Feature & Route Coverage Matrix
+# Queki — Feature & Route Coverage Matrix (Updated — Phase 2)
 
 - **Repository:** `kumutlu/familyquest` (`todo-theme`)
-- **Starting SHA:** `20d1e3a`
-- **All 37 Routes Registered in `src/App.tsx`** were verified in Playwright (`tests/e2e/quekiRoutesUxPerfQa.spec.ts`) for non-empty render, redirects, overflow, back/forward navigation, refresh persistence, and invalid-ID recovery. *(Note: `src/App.tsx` has no catch-all `*` 404 route.)*
+- **All 37 Routes** in `src/App.tsx` were verified for render, redirects, overflow, navigation, and invalid-ID recovery in Phase 1 (`quekiRoutesUxPerfQa.spec.ts`), and all Phase 2 defect areas were re-verified in `phase2Probe.spec.ts`, `historyBenchmark.spec.ts`, `quekiRealTransactionsQa.spec.ts`, and the full E2E matrix.
 
-## 1. Route Coverage Matrix
-
-| # | Route | Public / Unauth | Parent / Owner | Child | Invalid ID / Redirect | Notes |
-| --- | --- | :---: | :---: | :---: | :---: | --- |
-| 1 | `/login` | PASS (EN/TR 320px dark) | — | — | — | Screenshot `full-qa-12` |
-| 2 | `/signup` | PASS | — | — | — | Non-empty, 0 overflow |
-| 3 | `/verify-email` | Redirects → `/login` | — | — | — | Verified |
-| 4 | `/auth/verify` | PASS | — | — | — | Non-empty |
-| 5 | `/auth/action` | PASS | — | — | — | Also verified in `password-reset.spec.ts` |
-| 6 | `/join-family` | PASS | — | — | — | Non-empty |
-| 7 | `/join` | PASS | — | — | — | Unit-tested in `JoinInvite.test.tsx` |
-| 8 | `/invite/:token` | PASS | — | — | Invalid token safe | Adult invite v2 mobile verified separately |
-| 9 | `/join/pending` | Redirects → `/login` | — | — | — | Verified |
-| 10 | `/no-family` | Redirects → `/login` | — | — | — | Verified |
-| 11 | `/join-qr` | PASS | — | — | — | QR scan EN/TR dark 320px verified in Request 1 |
-| 12 | `/onboarding` | PASS (422ms cold) | — | — | — | `routing.spec.ts` confirms owner/child skip onboarding |
-| 13 | `/privacy` | PASS (5059 chars) | — | — | — | Back/forward/refresh verified |
-| 14 | `/terms` | PASS (3234 chars) | — | — | — | Back/forward/refresh verified |
-| 15 | `/account-deletion` | PASS (2300 chars) | — | — | — | Non-empty |
-| 16 | `/` | Redirects → `/onboarding` | PASS (light/dark) | PASS (light/dark) | — | +19px overflow on child 320px (BUG-015) |
-| 17 | `/family` | Redirects → `/login` | PASS | — | — | `dark:text-slate-200` fixed (BUG-003) |
-| 18 | `/family/:id` | — | PASS (`/family/child1`) | — | PASS (`/family/nonexistent-child-id`) | Safe fallback |
-| 19 | `/family/members/:id` | — | Redirects → `/family` | — | — | Verified |
-| 20 | `/tasks` | — | PASS | PASS | — | Scale tested (500 tasks) |
-| 21 | `/review` | — | PASS | Blocked | — | Screenshot `full-qa-04` |
-| 22 | `/rewards` | — | PASS | PASS | — | Scale tested (500 redemptions) |
-| 23 | `/themes` | — | PASS | PASS (dark fixed) | — | `theme-shop.spec.ts` 3/3 PASS; screenshot `full-qa-11` |
-| 24 | `/pet-box` | — | PASS | — | — | Non-empty |
-| 25 | `/wallet` | — | PASS | PASS | — | Non-empty |
-| 26 | `/wallets` | — | PASS | **Blocked → `/`** | — | Screenshot `full-qa-05` |
-| 27 | `/goals` | — | PASS | PASS | — | Fixed/Percent cursor focus regression PASS |
-| 28 | `/goals/:goalId` | — | PASS (`/goals/goal1`) | — | PASS (`/goals/nonexistent-goal-id`) | Safe fallback |
-| 29 | `/notifications` | — | PASS | PASS | — | Scale tested (1,000 notifications) |
-| 30 | `/history` | — | PASS | PASS | — | `"Auction"` £4.00 vs 500-pt PASS; 9.07s scale (BUG-013) |
-| 31 | `/settings` | — | PASS | PASS | — | Owner hint fixed (BUG-006); dup heading logged (BUG-016) |
-| 32 | `/settings/family` | — | Redirects → `/settings` | — | — | Verified |
-| 33 | `/continue-setup` | — | PASS | — | — | Non-empty |
-| 34 | `/help` | — | PASS | PASS | — | Non-empty |
-| 35 | `/help/search` | — | PASS | — | — | Non-empty |
-| 36 | `/help/category/:categoryId` | — | PASS | — | PASS (nonexistent) | Safe fallback |
-| 37 | `/help/:articleId` | — | PASS | — | PASS (nonexistent) | Safe fallback |
-
-## 2. Feature Coverage Summary
+## Feature Coverage Summary (Phase 2 Final)
 
 | Feature Area | Unit Tests | Rules Tests | Backend Emulator | E2E Browser | Status |
 | --- | :---: | :---: | :---: | :---: | :---: |
-| Authentication & Password Reset | PASS | PASS | PASS | `password-reset.spec.ts` (Chromium + WebKit) | **PASS** |
-| Email Verification | PASS | PASS | PASS | `email-verification.spec.ts` stale 7-step helper | **PARTIAL** (needs 5-step helper update) |
-| Onboarding & QR Pairing | PASS | PASS (881/881) | PASS | `quekiFullOnboardingQrQa` (Request 1) + `routing.spec.ts` | **PASS** |
-| Adult Invitation v2 | PASS | PASS | PASS | `adult-invite.spec.ts` **10/12 PASS** on `iphone-390x844` (2 timeouts) | **PARTIAL** |
-| Family Management / Lifecycle | PASS | PASS (incl. 7 revoked states) | PASS | `quekiFullAppQa`, `quekiLargeDataQa` | **PASS** |
-| Tasks & Real-Time Sync | PASS | PASS | PASS | `quekiFullAppQa` + `theme-shop` hold-to-complete | **PASS** |
-| Approvals (`/review`) | PASS | PASS | PASS | `quekiFullAppQa` live both parents (`approval.spec.ts` pre-v2 stale) | **PARTIAL** |
-| Gamification & XP | PASS | PASS | 967/969 (12/15 `gam.int`) | `quekiFullAppQa` math + `theme-shop` | **PARTIAL** (BUG-012, BUG-014) |
-| Rewards & Redemptions | PASS | PASS | PASS | `quekiFullAppQa`, `quekiLargeDataQa` | **PASS** |
-| Wallets & Sibling Transfers | PASS | PASS | PASS | `quekiFullAppQa`, `quekiLargeDataQa` (`wallets.spec` copy drift) | **PASS** |
-| Savings Goals & Focus Regression | PASS | PASS | PASS | `goals.spec.ts:51` + `quekiFullAppQa` | **PASS** |
-| Theme Shop & Customization | PASS | PASS | PASS | `theme-shop.spec.ts` 3/3 + `profile-edit.spec.ts` 2/2 | **PASS** |
-| Pet Box & Family Challenges | PASS | PASS | PASS | `challenge-claim` / `behaviour-petbox` pre-v2 stale | **PARTIAL** (unit+rules pass) |
-| Notifications | PASS | PASS | PASS | `quekiLargeDataQa` (1,000 docs), `notif-center` 89px vs >100px | **PASS** (minor test threshold) |
-| History & `"Auction"` Regression | PASS | PASS | PASS | `quekiFullAppQa` PASS; scale 9.07s (BUG-013) | **PASS** (perf P2) |
-| Dark Mode & Mobile UX | PASS (5/5 static) | — | — | `quekiRoutesUxPerfQa` + `appearance-dark` (2 open P2/P3) | **PARTIAL** (BUG-011, BUG-015) |
-| PWA / Service Worker Update | Unit PASS | — | — | `sw-lifecycle.spec.ts` **BLOCKED** (`e2e-artifacts/` missing) | **BLOCKED** |
-| Large Data (6 Months / 5,019 docs) | — | — | — | `quekiLargeDataQa.spec.ts` PASS (£250 exact, 0 errors) | **PASS** |
-| Physical Device Camera / iOS Safari PWA | — | — | — | Not executable in emulator lab | **BLOCKED** (manual QA req.) |
+| Authentication & Password Reset | PASS | PASS | PASS | `email-verification` + `password-reset` **4/4** (Chromium + WebKit) | **PASS** |
+| Onboarding & QR Pairing | PASS | PASS (893/893) | PASS (`legacyQrRepair` 1/1) | `onboarding:chromium` **19/19**, `onboarding:webkit` **19/19**, `quekiFullOnboardingQrQa` (P1) | **PASS** |
+| Adult Invitation v2 | PASS | PASS | PASS | `adult-invite` **24/24** (`390` + `430`) | **PASS** |
+| Family Management / Lifecycle | PASS | PASS | PASS | `mobile-family-nav` **16/16**, `quekiFullAppQa`, `quekiLargeDataQa` | **PASS** |
+| Tasks & Real-Time Sync | PASS | PASS | PASS (`BUG-019` fixed) | `quekiRealTransactionsQa` `11A`, `quekiFullAppQa` | **PASS** |
+| Approvals (`/review`) | PASS | PASS | PASS | `approval` PASS, `quekiRealTransactionsQa` `11A`/`11B`/`11C` | **PASS** |
+| Gamification & XP | PASS | PASS | **15/15** (`BUG-014` fixed) | `quekiRealTransactionsQa` `11A` (Category A), `ci:freeze` & arch `0 new` (`BUG-012` fixed) | **PASS** |
+| Rewards & Redemptions | PASS | PASS | PASS | `quekiRealTransactionsQa` `11A`/`11E`, `Rewards.colourSemantics` 8/8 | **PASS** |
+| Wallets & Sibling Transfers | PASS | PASS (`BUG-022` fixed) | PASS | `wallets` **3/3**, `quekiRealTransactionsQa` `11B`/`11C` (Category A) | **PASS** *(child cash withdrawal req. `UNSUPPORTED`)* |
+| Savings Goals & Manual Match | PASS | PASS (`BUG-022`/`BUG-024`) | PASS | `goals` **5/5**, `goalFlow` **3/3**, `quekiRealTransactionsQa` `11D` (`BUG-020`/`BUG-021` fixed) | **PASS** *(child manual-match proposal note in `REMAINING_BLOCKERS.md`)* |
+| Reversals & Behaviour History | PASS (`BUG-023`) | PASS | PASS | `quekiRealTransactionsQa` `11E` (3 reversals), `behaviour-petbox` **2/2** | **PASS** |
+| Theme Shop & Customization | PASS | PASS | PASS | `theme-shop` **3/3**, `profile-edit` **2/2** | **PASS** |
+| Family Challenges | PASS | PASS | PASS | `challenge-claim` **1/1** | **PASS** |
+| Notifications | PASS | PASS | PASS | `notification-center` **1/1** (`89px >= 60px`), `quekiLargeDataQa` | **PASS** |
+| History & Scale Perf | PASS (29/29) | — | — | `historyBenchmark` **4/4** (`5019-docs` cold `4,945ms`, SPA `526ms`), `"Auction"` PASS | **PASS** |
+| Dark Mode, Contrast & Mobile UX | PASS (5/5) | — | — | `appearance-dark` **8/8** (`FamilyBulletin` unmounted in v2), `phase2Probe` **2/2** (`5.48:1`, 0px overflow) | **PASS** |
+| PWA / Service Worker Update | Unit PASS | — | — | `sw-lifecycle.spec.ts` **4/4** (Chromium 2/2 + WebKit 2/2) | **PASS** |
+| Physical Device Camera / Push / Standalone PWA | — | — | — | Not executable in emulator lab | **REQUIRED BEFORE PROD** |
