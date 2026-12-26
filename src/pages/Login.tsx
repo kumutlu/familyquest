@@ -4,7 +4,8 @@ import { AppWindow, ListChecks, Wallet, Gift, ArrowRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../components/ui/Button';
 import { GoogleButton } from '../components/ui/GoogleButton';
-import { signIn, signInWithGoogle } from '../lib/api';
+import { normalizeAndValidateEmail } from '../auth/emailVerification';
+import { sendPasswordReset, signIn, signInWithGoogle } from '../lib/api';
 import { signInChild, mapSignInChildError, normalizeUsernamePreview } from '../lib/childLoginApi';
 import { signInWithCustomToken } from 'firebase/auth';
 import { auth } from '../lib/firebase';
@@ -17,9 +18,72 @@ import { readCreateFamilyIntent } from '../auth/createFamilyIntent';
 
 type LoginTab = 'parent' | 'child';
 
+function PasswordReset({ email, onEmail, onBack }: {
+  email: string;
+  onEmail: (email: string) => void;
+  onBack: () => void;
+}) {
+  const { t } = useTranslation('auth');
+  const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const [error, setError] = useState('');
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (state !== 'idle') return;
+    setError('');
+    setState('sending');
+    try {
+      await sendPasswordReset(normalizeAndValidateEmail(email));
+      setState('sent');
+    } catch (cause) {
+      const code = (cause as { code?: string } | null)?.code;
+      // Keep the response identical for addresses without an account.
+      if (code === 'auth/user-not-found' || code === 'auth/user-disabled') {
+        setState('sent');
+        return;
+      }
+      setState('idle');
+      if (code === 'auth/invalid-email' || (cause instanceof Error && cause.message === 'INVALID_EMAIL')) {
+        setError(t('errors.invalidEmail'));
+      } else if (code === 'auth/too-many-requests') {
+        setError(t('errors.tooManyAttempts'));
+      } else {
+        setError(t(code === 'auth/network-request-failed' ? 'errors.network' : 'reset.failed'));
+      }
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <h3 className="text-xl font-bold text-gray-900">{t('reset.title')}</h3>
+      {state === 'sent' ? (
+        <p role="status" className="text-sm leading-relaxed text-gray-700">{t('reset.sent')}</p>
+      ) : (
+        <form className="space-y-4" noValidate onSubmit={submit}>
+          <p className="text-sm text-gray-600">{t('reset.help')}</p>
+          <label className="block text-sm font-medium text-gray-700">
+            {t('emailAddress')}
+            <input type="email" autoComplete="email" autoFocus required value={email}
+              disabled={state === 'sending'} onChange={event => { onEmail(event.target.value); setError(''); }}
+              className="mt-1 block min-h-11 w-full rounded-md border border-gray-300 bg-transparent px-3 py-2 text-gray-900 focus:ring-2 focus:ring-primary-500" />
+          </label>
+          {error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{error}</p>}
+          <Button type="submit" fullWidth disabled={state === 'sending'}>
+            {state === 'sending' ? t('reset.sending') : t('reset.send')}
+          </Button>
+        </form>
+      )}
+      <button type="button" onClick={onBack} className="min-h-11 w-full text-sm font-semibold text-indigo-700 dark:text-indigo-300">
+        {t('reset.back')}
+      </button>
+    </div>
+  );
+}
+
 export function Login() {
   const { t } = useTranslation(['auth', 'common']);
   const [tab, setTab] = useState<LoginTab>('parent');
+  const [resetOpen, setResetOpen] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
 
   // Parent credentials
@@ -291,7 +355,7 @@ export function Login() {
                 id="tab-parent"
                 aria-selected={tab === 'parent'}
                 aria-controls="panel-parent"
-                onClick={() => setTab('parent')}
+                onClick={() => { setTab('parent'); setError(''); }}
                 className={`-mb-px flex-1 min-h-[44px] py-2 text-sm font-medium border-b-2 ${
                   tab === 'parent'
                     ? 'border-primary-500 text-primary-600'
@@ -306,7 +370,7 @@ export function Login() {
                 id="tab-child"
                 aria-selected={tab === 'child'}
                 aria-controls="panel-child"
-                onClick={() => setTab('child')}
+                onClick={() => { setTab('child'); setResetOpen(false); setError(''); }}
                 className={`-mb-px flex-1 min-h-[44px] py-2 text-sm font-medium border-b-2 ${
                   tab === 'child'
                     ? 'border-primary-500 text-primary-600'
@@ -323,8 +387,12 @@ export function Login() {
               </div>
             )}
 
-            {/* Parent panel (logic unchanged) */}
-            {tab === 'parent' && (
+            {tab === 'parent' && resetOpen && (
+              <div role="tabpanel" id="panel-parent" aria-labelledby="tab-parent">
+                <PasswordReset email={email} onEmail={setEmail} onBack={() => setResetOpen(false)} />
+              </div>
+            )}
+            {tab === 'parent' && !resetOpen && (
               <div role="tabpanel" id="panel-parent" aria-labelledby="tab-parent">
                 <form className="space-y-6" onSubmit={handleParentLogin}>
                   <div>
@@ -343,7 +411,14 @@ export function Login() {
                   </div>
 
                   <div>
-                    <label htmlFor="parent-password" className="block text-sm font-medium text-gray-700">{t('auth:password')}</label>
+                    <div className="flex flex-wrap items-center justify-between gap-x-3">
+                      <label htmlFor="parent-password" className="block text-sm font-medium text-gray-700">{t('auth:password')}</label>
+                      <button type="button" disabled={signingIn}
+                        className="min-h-10 text-sm font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                        onClick={() => { setError(''); setPassword(''); setResetOpen(true); }}>
+                        {t('auth:reset.link')}
+                      </button>
+                    </div>
                     <div className="mt-1">
                       <input
                         id="parent-password"

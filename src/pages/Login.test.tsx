@@ -18,10 +18,12 @@ vi.mock('react-router-dom', async importOriginal => {
 
 // --- Mock the auth API surface used by the Parent tab ---
 const apiMocks = vi.hoisted(() => ({
+  sendPasswordReset: vi.fn(async (_email: string) => {}),
   signIn: vi.fn(async () => ({ user: {} })),
   signInWithGoogle: vi.fn(async () => ({ user: {} })),
 }));
 vi.mock('../lib/api', () => ({
+  sendPasswordReset: apiMocks.sendPasswordReset,
   signIn: apiMocks.signIn,
   signInWithGoogle: apiMocks.signInWithGoogle,
 }));
@@ -81,6 +83,7 @@ beforeEach(() => {
   storeState.authStatus = 'unauthenticated';
   storeState.authUser = null;
   storeState.bootstrapError = null;
+  apiMocks.sendPasswordReset.mockClear();
   apiMocks.signIn.mockClear();
   apiMocks.signInWithGoogle.mockClear();
   childApiMocks.signInChild.mockClear();
@@ -562,5 +565,38 @@ describe('Login — product introduction (brand area)', () => {
     renderLogin();
     // The logo must remain a single instance (the fallback contract depends on it).
     expect(screen.getAllByAltText('Queki')).toHaveLength(1);
+  });
+});
+
+describe('Parent password reset', () => {
+  it.each(['ok', 'auth/user-not-found'])('prefills email and gives the same status for %s', async result => {
+    if (result !== 'ok') apiMocks.sendPasswordReset.mockRejectedValueOnce({ code: result });
+    const user = userEvent.setup();
+    renderLogin();
+    await user.type(screen.getByLabelText(/email address/i), 'Sam@example.com');
+    await user.click(screen.getByRole('button', { name: /forgot password/i }));
+    expect(screen.getByRole('textbox')).toHaveValue('Sam@example.com');
+    expect(apiMocks.sendPasswordReset).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /send reset link/i }));
+    expect(apiMocks.sendPasswordReset).toHaveBeenCalledWith('sam@example.com');
+    expect(screen.getByRole('status')).toHaveTextContent(/if this address/i);
+    await user.click(screen.getByRole('button', { name: /back to sign in/i }));
+    expect(screen.getByLabelText(/email address/i)).toHaveValue('Sam@example.com');
+    expect(apiMocks.signIn).not.toHaveBeenCalled();
+  });
+
+  it('rejects malformed addresses, allows retry and keeps child login separate', async () => {
+    const user = userEvent.setup();
+    renderLogin();
+    await user.click(screen.getByRole('button', { name: /forgot password/i }));
+    await user.type(screen.getByRole('textbox'), 'invalid{Enter}');
+    expect(screen.getByRole('alert')).toHaveTextContent(/not look valid/i);
+    expect(apiMocks.sendPasswordReset).not.toHaveBeenCalled();
+    apiMocks.sendPasswordReset.mockRejectedValueOnce({ code: 'auth/network-request-failed' });
+    await user.type(screen.getByRole('textbox'), '@example.com{Enter}');
+    expect(screen.getByRole('alert')).toHaveTextContent(/connection/i);
+    expect(screen.getByRole('button', { name: /send reset link/i })).toBeEnabled();
+    await user.click(screen.getByRole('tab', { name: 'Child' }));
+    expect(screen.queryByText(/forgot password|send reset link/i)).not.toBeInTheDocument();
   });
 });
