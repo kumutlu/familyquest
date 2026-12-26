@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { HelpButton } from '../help/components/HelpButton';
 import { PageLoader } from '../components/ui/PageLoader';
 import { Badge } from '../components/ui/Badge';
-import { isChildRole, isParentRole } from '../lib/roles';
+import { isChildRole, isParentRole, isActiveMember } from '../lib/roles';
 import { Navigate } from 'react-router-dom';
 import { useState } from 'react';
 import { AddMoneyModal } from '../components/wallet/AddMoneyModal';
@@ -26,7 +26,7 @@ export function Wallets() {
     return <Navigate to="/" replace />;
   }
 
-  const children = familyMembers.filter(m => isChildRole(m.role));
+  const children = familyMembers.filter(m => isChildRole(m.role) && isActiveMember(m));
 
   const formatAmount = (amountPence: number) => {
     return formatPence(amountPence, currencyCode);

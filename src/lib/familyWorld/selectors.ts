@@ -13,7 +13,7 @@ import type {
   AchievementSummary,
   ContributionItem,
 } from './types';
-import { isChildRole, isParentRole, isOwnerRole } from '../roles';
+import { isChildRole, isParentRole, isOwnerRole, isActiveMember } from '../roles';
 
 export function selectMemberSummaries(
   familyMembers: FamilyMemberEntity[],
@@ -33,9 +33,7 @@ export function selectMemberSummaries(
   const isParentViewer =
     currentUser && (isParentRole(currentUser.role) || isOwnerRole(currentUser.role));
 
-  const activeMembers = familyMembers.filter(
-    (m) => m.status !== 'deleted' && m.status !== 'disabled' && !m.disabled
-  );
+  const activeMembers = familyMembers.filter(isActiveMember);
 
   return activeMembers.map((member) => {
     const isSelf = !!currentUser && currentUser.id === member.id;
@@ -123,7 +121,7 @@ export function selectActiveFamilyQuest(
   if (!activeChallenge) return null;
 
   const eligibleChildren = familyMembers.filter(
-    (c) => isChildRole(c.role) && c.status !== 'deleted' && c.status !== 'disabled' && !c.disabled
+    (c) => isChildRole(c.role) && isActiveMember(c)
   );
 
   const xpByChild = new Map(

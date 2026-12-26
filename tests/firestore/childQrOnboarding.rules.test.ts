@@ -156,3 +156,107 @@ describe('Task 5: Firestore Security Rules — Test 44 credential-adjacent colle
     }
   });
 });
+
+describe('Firestore Security Rules — inactive/deleted/archived/disabled managed child and unauthenticated device', () => {
+  const siblingId = 'child2';
+  const taskPath = `families/${familyId}/tasks/task1`;
+  const walletPath = `families/${familyId}/wallets/${childId}`;
+  const managedClaims = { role: 'child', managedChild: true, childId, familyId };
+
+  async function seedResources() {
+    await testEnv.withSecurityRulesDisabled(async (context: any) => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'users', siblingId), {
+        familyId,
+        role: 'child',
+        isManaged: true,
+        displayName: 'Sam',
+      });
+      await setDoc(doc(db, taskPath), { title: 'Tidy room', points: 10, familyId });
+      await setDoc(doc(db, walletPath), { balance: 500 });
+    });
+  }
+
+  async function assertCannotAccessFamilyTasksWallets(db: any) {
+    await assertFails(getDoc(doc(db, 'families', familyId)));
+    await assertFails(updateDoc(doc(db, 'families', familyId), { name: 'Tampered' }));
+    await assertFails(getDoc(doc(db, taskPath)));
+    await assertFails(updateDoc(doc(db, taskPath), { title: 'Tampered' }));
+    await assertFails(setDoc(doc(db, `families/${familyId}/tasks/forged`), { title: 'Forged' }));
+    await assertFails(getDoc(doc(db, walletPath)));
+    await assertFails(updateDoc(doc(db, walletPath), { balance: 99999 }));
+  }
+
+  beforeEach(async () => {
+    await seedResources();
+  });
+
+  it('allows an active managed child session to read family, tasks, wallets, and its own user doc (baseline)', async () => {
+    const db = testEnv.authenticatedContext(childAuthUid, managedClaims).firestore();
+    await assertSucceeds(getDoc(doc(db, 'families', familyId)));
+    await assertSucceeds(getDoc(doc(db, taskPath)));
+    await assertSucceeds(getDoc(doc(db, walletPath)));
+    await assertSucceeds(getDoc(doc(db, 'users', childId)));
+  });
+
+  it('denies a deleted managed child session (missing user doc) from reading/writing family, tasks, wallets, or its own user doc', async () => {
+    await testEnv.withSecurityRulesDisabled(async (context: any) => {
+      await deleteDoc(doc(context.firestore(), 'users', childId));
+    });
+    const db = testEnv.authenticatedContext(childAuthUid, managedClaims).firestore();
+    await assertCannotAccessFamilyTasksWallets(db);
+    await assertFails(getDoc(doc(db, 'users', childId)));
+    await assertFails(updateDoc(doc(db, 'users', childId), { language: 'tr' }));
+  });
+
+  it('denies a deleted managed child session (status: deleted) from reading/writing family, tasks, wallets, or its own user doc', async () => {
+    await testEnv.withSecurityRulesDisabled(async (context: any) => {
+      await updateDoc(doc(context.firestore(), 'users', childId), { status: 'deleted' });
+    });
+    const db = testEnv.authenticatedContext(childAuthUid, managedClaims).firestore();
+    await assertCannotAccessFamilyTasksWallets(db);
+    await assertFails(getDoc(doc(db, 'users', childId)));
+    await assertFails(updateDoc(doc(db, 'users', childId), { language: 'tr' }));
+  });
+
+  it('denies an archived managed child session (lifecycle: archived) from reading/writing family, tasks, or wallets', async () => {
+    await testEnv.withSecurityRulesDisabled(async (context: any) => {
+      await updateDoc(doc(context.firestore(), 'users', childId), { lifecycle: 'archived' });
+    });
+    const db = testEnv.authenticatedContext(childAuthUid, managedClaims).firestore();
+    await assertCannotAccessFamilyTasksWallets(db);
+    await assertFails(getDoc(doc(db, 'users', childId)));
+    await assertFails(updateDoc(doc(db, 'users', childId), { language: 'tr' }));
+  });
+
+  it('denies a disabled managed child login (hasLogin: true, loginEnabled: false) from reading/writing family, tasks, or wallets', async () => {
+    await testEnv.withSecurityRulesDisabled(async (context: any) => {
+      await updateDoc(doc(context.firestore(), 'users', childId), {
+        hasLogin: true,
+        loginEnabled: false,
+      });
+    });
+    const db = testEnv.authenticatedContext(childAuthUid, managedClaims).firestore();
+    await assertCannotAccessFamilyTasksWallets(db);
+    await assertFails(getDoc(doc(db, 'users', childId)));
+    await assertFails(updateDoc(doc(db, 'users', childId), { language: 'tr' }));
+  });
+
+  it('denies a disabled managed child account (disabled: true) from reading/writing family, tasks, or wallets', async () => {
+    await testEnv.withSecurityRulesDisabled(async (context: any) => {
+      await updateDoc(doc(context.firestore(), 'users', childId), { disabled: true });
+    });
+    const db = testEnv.authenticatedContext(childAuthUid, managedClaims).firestore();
+    await assertCannotAccessFamilyTasksWallets(db);
+    await assertFails(getDoc(doc(db, 'users', childId)));
+    await assertFails(updateDoc(doc(db, 'users', childId), { language: 'tr' }));
+  });
+
+  it('denies an unauthenticated device before approval from reading family, tasks, wallets, or sibling profiles', async () => {
+    const db = testEnv.unauthenticatedContext().firestore();
+    await assertFails(getDoc(doc(db, 'families', familyId)));
+    await assertFails(getDoc(doc(db, taskPath)));
+    await assertFails(getDoc(doc(db, walletPath)));
+    await assertFails(getDoc(doc(db, 'users', siblingId)));
+  });
+});

@@ -34,6 +34,7 @@ import { approveChildJoinRequest, rejectChildJoinRequest } from '../../lib/child
 import { approveChildQrJoinRequest, rejectChildQrJoinRequest as rejectChildQrJoinRequestApi } from '../../lib/childQrOnboardingApi';
 import { ChildQrDeviceJoinApprovalCard } from '../ChildQrDeviceJoinApprovalCard';
 import { resolveAvatarImage } from '../../config/avatarCatalog';
+import { isActiveMember } from '../../lib/roles';
 
 
 export function ApprovalCenter() {
@@ -122,7 +123,14 @@ export function ApprovalCenter() {
     })));
 
     // 8. Child QR Device Join requests
-    items.push(...(childQrJoinRequests || []).map((r: any) => {
+    items.push(...(childQrJoinRequests || []).filter((r: any) => {
+      if (r.status === 'pending' && r.expiresAtMs && r.expiresAtMs <= Date.now()) return false;
+      if (r.status === 'pending' && r.targetChildId && familyMembers.length > 0) {
+        const target = familyMembers.find(m => m.id === r.targetChildId);
+        if (!target || !isActiveMember(target)) return false;
+      }
+      return true;
+    }).map((r: any) => {
       const intent = r.intent === 'new_child_join' ? 'new_child_join' : 'existing_child_device_bind';
       const targetChild = r.targetChildId ? familyMembers.find(m => m.id === r.targetChildId) : undefined;
       return {
@@ -143,7 +151,7 @@ export function ApprovalCenter() {
 
     items.sort((a, b) => b.sortDate.getTime() - a.sortDate.getTime());
     return items;
-  }, [taskCompletions, transferRequests, moneyRequests, petboxRequests, profileUpdateRequests, goalRequests, savingsGoals, childJoinRequests, childQrJoinRequests, familyData]);
+  }, [taskCompletions, transferRequests, moneyRequests, petboxRequests, profileUpdateRequests, goalRequests, savingsGoals, childJoinRequests, childQrJoinRequests, familyData, familyMembers]);
 
 
   const itemKey = (item: any) => approvalKey(item.category as ApprovalType, item.id);
@@ -319,7 +327,7 @@ export function ApprovalCenter() {
 
     if (item.category === 'child_qr_join') {
       const managedChildren = familyMembers
-        .filter(m => m.role === 'child' && (m as any).isManaged !== false)
+        .filter(m => m.role === 'child' && (m as any).isManaged !== false && isActiveMember(m))
         .map(c => ({ id: c.id, displayName: c.displayName, avatarUrl: c.avatarUrl }));
       const key = itemKey(item);
       return (

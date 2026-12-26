@@ -6,6 +6,12 @@ import { FamilySettings } from './FamilySettings';
 import { useStore } from '../../store/useStore';
 import i18n from '../../i18n/config';
 
+const mockCredentialStatus = vi.hoisted(() => vi.fn());
+vi.mock('../../lib/childLoginApi', async importOriginal => ({
+  ...await importOriginal<typeof import('../../lib/childLoginApi')>(),
+  getChildCredentialStatus: mockCredentialStatus,
+}));
+
 const clipboardWriteText = vi.fn(async () => {});
 
 // Mock the API functions
@@ -54,6 +60,7 @@ beforeEach(async () => {
     vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(clipboardWriteText);
   }
   // Reset all mock functions
+  mockCredentialStatus.mockResolvedValue({ state: 'available', credentialsExist: false, identityConnected: false });
   mockUpdateFamilySettings.mockReset();
   // The delete dialog probes for a resumable job on mount; by default there
   // is none, so the normal two-stage confirmation flow applies.
@@ -185,13 +192,15 @@ describe('FamilySettings — basic rendering', () => {
       ],
     });
     await user.click(screen.getByRole('button', { name: 'Members' }));
-    expect(screen.getByText('No login created')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Connect personal device' })).toBeInTheDocument();
+    expect(await screen.findByText('No login created')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Create Login' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText(/family code, their family-scoped username/i)).toBeInTheDocument();
   });
 
   it('exposes existing secure lifecycle controls for an enabled managed child', async () => {
+    mockCredentialStatus.mockResolvedValue({ state: 'available', credentialsExist: true, identityConnected: true, username: 'test', loginEnabled: true });
     const user = userEvent.setup();
     renderFamilySettings('owner', {
       familyMembers: [
@@ -208,6 +217,7 @@ describe('FamilySettings — basic rendering', () => {
       ],
     });
     await user.click(screen.getByRole('button', { name: 'Members' }));
+    await screen.findByRole('button', { name: 'Reset Password' });
     expect(screen.getAllByText('test')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Reset Password' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Disable Login' })).toBeInTheDocument();

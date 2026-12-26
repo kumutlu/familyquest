@@ -702,12 +702,49 @@ describe('deleteChild — INTEGRITY', () => {
     db.store.set(`families/${FAMILY_ID}/child_qr_sessions/sess1`, {
       qrSessionId: 'sess1',
       targetChildId: 'child1',
+      tokenHash: 'hash-child1',
+      status: 'active',
+    });
+    db.store.set(`childQrTokenLookup/hash-child1`, {
+      qrSessionId: 'sess1',
+      familyId: FAMILY_ID,
+      targetChildId: 'child1',
       status: 'active',
     });
     db.store.set(`families/${FAMILY_ID}/child_qr_sessions/sess2`, {
       qrSessionId: 'sess2',
       targetChildId: 'child2',
+      tokenHash: 'hash-child2',
       status: 'active',
+    });
+    db.store.set(`childQrTokenLookup/hash-child2`, {
+      qrSessionId: 'sess2',
+      familyId: FAMILY_ID,
+      targetChildId: 'child2',
+      status: 'active',
+    });
+    db.store.set(`families/${FAMILY_ID}/users/child1`, {
+      uid: 'child1',
+      displayName: 'Test',
+      role: 'child',
+    });
+    db.store.set(`families/${FAMILY_ID}/child_qr_join_requests/req-del`, {
+      requestId: 'req-del',
+      targetChildId: 'child1',
+      status: 'pending',
+    });
+    db.store.set(`families/${FAMILY_ID}/child_qr_join_requests/req-sel`, {
+      requestId: 'req-sel',
+      selectedManagedChildId: 'child1',
+      status: 'pending',
+    });
+    db.store.set(`families/${FAMILY_ID}/notifications/qr_join_req-del`, {
+      id: 'qr_join_req-del',
+      requestId: 'req-del',
+    });
+    db.store.set(`families/${FAMILY_ID}/notifications/qr_join_req-sel`, {
+      id: 'qr_join_req-sel',
+      requestId: 'req-sel',
     });
 
     await deleteChildImpl(ctx, 'owner1', {
@@ -720,6 +757,12 @@ describe('deleteChild — INTEGRITY', () => {
     expect(sess1).toBeDefined();
     expect(sess1.status).toBe('revoked');
     expect(sess1.revokedReason).toBe('child_deleted');
+    expect(db.store.get('childQrTokenLookup/hash-child1')?.status).toBe('revoked');
+    expect(db.store.get('childQrTokenLookup/hash-child2')?.status).toBe('active');
+    expect(db.store.has(`families/${FAMILY_ID}/users/child1`)).toBe(false);
+    expect(db.store.get(`families/${FAMILY_ID}/child_qr_join_requests/req-sel`)?.status).toBe('cancelled');
+    expect(db.store.has(`families/${FAMILY_ID}/notifications/qr_join_req-del`)).toBe(false);
+    expect(db.store.has(`families/${FAMILY_ID}/notifications/qr_join_req-sel`)).toBe(false);
 
     const sess2 = db.store.get(`families/${FAMILY_ID}/child_qr_sessions/sess2`);
     expect(sess2).toBeDefined();

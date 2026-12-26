@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ScanLine } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../components/ui/Button';
@@ -218,6 +219,11 @@ export function JoinFamily() {
           ) : (
             <div>
               <h1 className="text-2xl font-extrabold text-gray-900 dark:text-slate-50 sm:text-3xl">{t('auth:joinYourFamily')}</h1>
+              <Link to="/join-qr" className="my-5 flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700">
+                <ScanLine aria-hidden="true" size={22} />{t('auth:scanChildQr')}
+              </Link>
+              <p className="text-sm text-gray-700 dark:text-slate-200">{t('auth:scanChildHint')}</p>
+              <hr className="my-5 border-slate-200 dark:border-slate-700" />
               <p className="mt-2 text-sm text-gray-600 dark:text-slate-300">{t('auth:joinFamilyDescription')}</p>
 
               {error && (

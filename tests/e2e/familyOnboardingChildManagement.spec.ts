@@ -260,7 +260,7 @@ test.describe('Family Onboarding & Child Management Full Matrix', () => {
 
     // 4. Child device detects approval and lands on dashboard
     await expect(childPage.getByText('Request Approved!')).toBeVisible({ timeout: 15000 });
-    await expect(childPage.getByText('Jamie')).toBeVisible({ timeout: 15000 });
+    await expect(childPage.getByTestId('child-identity-name')).toHaveText('Jamie', { timeout: 15000 });
 
     // 5. Authoritative Firestore verification
     const familyCounts = inspectFamilyCounts('test-fam');
@@ -399,7 +399,7 @@ test.describe('Family Onboarding & Child Management Full Matrix', () => {
 
     // Child device gets approved and signs in
     await expect(childPage.getByText('Request Approved!')).toBeVisible({ timeout: 15000 });
-    await expect(childPage.getByText('Child Leo')).toBeVisible({ timeout: 15000 });
+    await expect(childPage.getByTestId('child-identity-name')).toHaveText('Child Leo', { timeout: 15000 });
 
     // Assert Child Leo's wallet and user are unchanged
     const provisioning = inspectChildProvisioning('child1', 'test-fam');
@@ -455,7 +455,7 @@ test.describe('Family Onboarding & Child Management Full Matrix', () => {
 
     // Child signs in
     await expect(childPage.getByText('Request Approved!')).toBeVisible({ timeout: 15000 });
-    await expect(childPage.getByText('Child Leo')).toBeVisible({ timeout: 15000 });
+    await expect(childPage.getByTestId('child-identity-name')).toHaveText('Child Leo', { timeout: 15000 });
 
     // Explicit assertion: Legacy device bind created ZERO new child docs and ZERO new wallets
     const counts = inspectFamilyCounts('test-fam');

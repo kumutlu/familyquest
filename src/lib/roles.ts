@@ -34,6 +34,17 @@ export function isChildRole(role: unknown): boolean {
   return normalizeRole(role) === 'child';
 }
 
+export function isActiveMember(member: any): boolean {
+  return (
+    Boolean(member) &&
+    member.lifecycle !== 'archived' &&
+    member.lifecycle !== 'removed' &&
+    member.status !== 'deleted' &&
+    member.status !== 'disabled' &&
+    member.disabled !== true
+  );
+}
+
 export function getRoleLabel(role: unknown): string | null {
   const normalized = normalizeRole(role);
   if (normalized === 'owner') return i18n.t('common:roles.owner');

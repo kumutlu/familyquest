@@ -391,6 +391,9 @@ export async function deleteChildImpl(
       // Delete the child user document
       t.delete(childRef);
 
+      // Delete the family user projection document if present
+      t.delete(db.doc(`${FAMILIES}/${familyId}/${USERS}/${childId}`));
+
       // Delete child-login private record
       t.delete(db.doc(`${FAMILIES}/${familyId}/${CHILD_LOGINS}/${childId}`));
 
@@ -415,8 +418,8 @@ export async function deleteChildImpl(
         },
       );
 
-      // Mark idempotency as completed
-      await idemRef.set({
+      // Mark idempotency as completed transactionally
+      t.set(idemRef, {
         status: 'completed',
         payloadHash: computePayloadHash(childId, displayNameConfirmation),
         result: { childId, deleted: true },
@@ -500,22 +503,31 @@ export async function deleteChildImpl(
     /* best-effort */
   }
 
-  // Cancel any pending child QR join requests targeting this child
+  // Cancel any pending child QR join requests targeting or selecting this child
   try {
-    const pendingRequests = await db
-      .collection(`${FAMILIES}/${familyId}/${CHILD_QR_JOIN_REQUESTS}`)
-      .where('targetChildId', '==', childId)
-      .limit(BATCH_LIMIT)
-      .get();
-    for (const doc of pendingRequests.docs) {
+    const cancelledRequestIds = new Set<string>();
+    const [targetedRequests, selectedRequests] = await Promise.all([
+      db.collection(`${FAMILIES}/${familyId}/${CHILD_QR_JOIN_REQUESTS}`)
+        .where('targetChildId', '==', childId)
+        .limit(BATCH_LIMIT)
+        .get(),
+      db.collection(`${FAMILIES}/${familyId}/${CHILD_QR_JOIN_REQUESTS}`)
+        .where('selectedManagedChildId', '==', childId)
+        .limit(BATCH_LIMIT)
+        .get(),
+    ]);
+    for (const doc of [...targetedRequests.docs, ...selectedRequests.docs]) {
+      if (cancelledRequestIds.has(doc.id)) continue;
       const data = doc.data() as Record<string, any>;
       if (data.status === 'pending') {
+        cancelledRequestIds.add(doc.id);
         batch.update(doc.ref, {
           status: 'cancelled',
           cancellationReason: 'child_deleted',
           resolvedAtMs: Date.now(),
         });
-        batchCount += 1;
+        batch.delete(db.doc(`${FAMILIES}/${familyId}/notifications/qr_join_${doc.id}`));
+        batchCount += 2;
         if (batchCount >= BATCH_LIMIT) {
           await batch.commit();
           batchCount = 0;
@@ -526,7 +538,7 @@ export async function deleteChildImpl(
     /* best-effort */
   }
 
-  // Revoke any active QR sessions targeting this child
+  // Revoke any active QR sessions targeting this child (and their lookup docs)
   try {
     const activeSessions = await db
       .collection(`${FAMILIES}/${familyId}/${CHILD_QR_SESSIONS}`)
@@ -542,6 +554,12 @@ export async function deleteChildImpl(
           revokedAtMs: Date.now(),
         });
         batchCount += 1;
+        if (typeof data.tokenHash === 'string' && data.tokenHash) {
+          batch.update(db.doc(`childQrTokenLookup/${data.tokenHash}`), {
+            status: 'revoked',
+          });
+          batchCount += 1;
+        }
         if (batchCount >= BATCH_LIMIT) {
           await batch.commit();
           batchCount = 0;

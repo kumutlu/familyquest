@@ -1,4 +1,5 @@
 import { initializeApp, getApps } from 'firebase-admin/app';
+import { pathToFileURL } from 'node:url';
 import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 
@@ -241,7 +242,7 @@ export async function seedAdultInviteE2E() {
 }
 
 // Run if called directly
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const seed = process.argv.includes('--adult-invite') ? seedAdultInviteE2E : seedTestFamily;
   seed().then(() => {
     console.log('Seeded successfully');

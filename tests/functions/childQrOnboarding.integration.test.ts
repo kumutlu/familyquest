@@ -114,7 +114,7 @@ describe('Task 10: End-to-End & Non-Regression Integration Verification', () => 
 
   it('runs complete P0 QR device onboarding flow end-to-end', async () => {
     // 1. Parent generates one-time QR token
-    const parentReq = { auth: { uid: 'parent-1' } } as any;
+    const parentReq = { data: { targetChildId: 'child-1' }, auth: { uid: 'parent-1' } } as any;
     const qrResult = await generateChildQrTokenImpl(parentReq, fixture.context);
     expect(qrResult.rawToken).toBeDefined();
 
@@ -123,8 +123,8 @@ describe('Task 10: End-to-End & Non-Regression Integration Verification', () => 
     expect(preview.valid).toBe(true);
 
     // 3. Child device submits join request (unauthenticated)
-    const childReq = { auth: { uid: 'child-device-uid-99' } } as any;
-    const submitResult = await submitChildQrJoinRequestImpl({ token: qrResult.rawToken }, childReq, fixture.context);
+    const childReq = { auth: null } as any;
+    const submitResult = await submitChildQrJoinRequestImpl({ token: qrResult.rawToken, requesterDisplayName: 'Phone' }, childReq, fixture.context);
     expect(submitResult.status).toBe('pending');
     expect(submitResult.requestId).toBeDefined();
     expect(submitResult.requestSecret).toBeDefined();
@@ -195,11 +195,11 @@ describe('Task 10: End-to-End & Non-Regression Integration Verification', () => 
   });
 
   it('runs complete rejection flow end-to-end', async () => {
-    const parentReq = { auth: { uid: 'parent-1' } } as any;
-    const childReq = { auth: { uid: 'child-device-uid-88' } } as any;
+    const parentReq = { data: { targetChildId: 'child-1' }, auth: { uid: 'parent-1' } } as any;
+    const childReq = { auth: null } as any;
 
     const { rawToken } = await generateChildQrTokenImpl(parentReq, fixture.context);
-    const sub = await submitChildQrJoinRequestImpl({ token: rawToken }, childReq, fixture.context);
+    const sub = await submitChildQrJoinRequestImpl({ token: rawToken, requesterDisplayName: 'Phone' }, childReq, fixture.context);
 
     const rejectResult = await rejectChildQrJoinRequestImpl(
       { familyId: 'family-1', requestId: sub.requestId, rejectionReason: 'Unknown device' },

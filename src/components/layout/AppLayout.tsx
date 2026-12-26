@@ -20,7 +20,8 @@ import { TactileButton } from '../queki/TactileButton';
 import { MoreMenu } from './MoreMenu';
 import { BugReportSheet } from '../bug-report/BugReportSheet';
 import { ChildThemeBoundary } from '../experience/ChildThemeBoundary';
-import { isChildRole } from '../../lib/roles';
+import { GlobalChildPairingPrompt } from '../GlobalChildPairingPrompt';
+import { isActiveMember, isChildRole } from '../../lib/roles';
 
 // Creation flows are heavy and belong to the composer only — keep them out of
 // the critical startup path behind route-local lazy chunks.
@@ -330,6 +331,9 @@ export function AppLayout() {
       />
       <BugReportSheet open={bugReportOpen} onClose={() => setBugReportOpen(false)} />
 
+      {/* Live non-blocking QR pairing approval prompt (elevated above modals). */}
+      {isParent && <GlobalChildPairingPrompt />}
+
       {/* Lazy creation forms — mounted only after the composer opened them. */}
       {(taskModalOpen || rewardModalOpen || eventModalOpen) && (
         <Suspense fallback={null}>
@@ -337,7 +341,7 @@ export function AppLayout() {
             <BehaviourFormModal
               isOpen={eventModalOpen}
               onClose={() => setEventModalOpen(false)}
-              childrenList={(currentUser && familyMembers.filter(m => m?.role === 'child')) || []}
+              childrenList={(currentUser && familyMembers.filter(m => m?.role === 'child' && isActiveMember(m))) || []}
             />
           )}
           {taskModalOpen && (

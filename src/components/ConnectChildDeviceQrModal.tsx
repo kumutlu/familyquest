@@ -1,7 +1,11 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { generateChildQrToken, mapChildQrErrorKey } from '../lib/childQrOnboardingApi';
+import { useStore } from '../store/useStore';
 import { QRCodeSVG } from 'qrcode.react';
 import { X, RefreshCw, Copy, Check, QrCode, Smartphone, ShieldCheck, Clock } from 'lucide-react';
+
+const LiveChildPairing = lazy(() => import('./LiveChildPairing').then(m => ({ default: m.LiveChildPairing })));
 
 interface ConnectChildDeviceQrModalProps {
   isOpen: boolean;
@@ -18,8 +22,10 @@ export function ConnectChildDeviceQrModal({
   targetChildId,
   targetChildName,
 }: ConnectChildDeviceQrModalProps) {
+  const { t } = useTranslation('auth', { useSuspense: false });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sessionId, setSessionId] = useState<string>();
   const [rawToken, setRawToken] = useState<string | null>(null);
   const [expiresAtMs, setExpiresAtMs] = useState<number | null>(null);
   const [remainingSeconds, setRemainingSeconds] = useState<number>(900);
@@ -27,23 +33,27 @@ export function ConnectChildDeviceQrModal({
   const fetchedRef = useRef(false);
 
   const fetchToken = useCallback(async () => {
+    setSessionId(undefined);
     setLoading(true);
     setError(null);
     try {
       const res = await generateChildQrToken(intent ? { intent, targetChildId } : undefined);
+      setSessionId(res.qrSessionId);
       setRawToken(res.rawToken);
       setExpiresAtMs(res.expiresAtMs);
+      setRemainingSeconds(Math.max(0, Math.floor((res.expiresAtMs - Date.now()) / 1000)));
     } catch (err: any) {
       const key = mapChildQrErrorKey(err);
-      if (key === 'auth:childQr.errors.generic' || err?.message === 'internal' || err?.code === 'functions/internal') {
-        setError("We couldn't create the QR code. Please try again.");
-      } else {
-        setError(err?.message || "We couldn't create the QR code. Please try again.");
+      if (key === 'auth:childQr.errors.childNotFound' && targetChildId) {
+        useStore.setState(s => ({
+          familyMembers: s.familyMembers.filter(m => m.id !== targetChildId),
+        }));
       }
+      setError(t(key.replace(/^auth:/, ''), { defaultValue: "We couldn't create the QR code. Please try again." }));
     } finally {
       setLoading(false);
     }
-  }, [intent, targetChildId]);
+  }, [intent, targetChildId, t]);
 
   useEffect(() => {
     if (isOpen) {
@@ -92,152 +102,170 @@ export function ConnectChildDeviceQrModal({
 
   const isNewChild = intent === 'new_child_join';
   const title = isNewChild
-    ? 'Add Child via QR Code'
+    ? t('childQr.modal.newTitle', { defaultValue: 'Add Child via QR Code' })
     : targetChildName
-    ? `Connect Device for ${targetChildName}`
-    : 'Connect Child Device';
+    ? t('childQr.modal.childTitle', { name: targetChildName, defaultValue: `Connect Device for ${targetChildName}` })
+    : t('childQr.modal.defaultTitle', { defaultValue: 'Connect Child Device' });
 
   const description = isNewChild
-    ? "Scan this QR code from your child's device to join your family."
+    ? t('childQr.modal.newDesc', { defaultValue: "Scan this QR code from your child's device to join your family." })
     : targetChildName
-    ? `Scan this QR code from ${targetChildName}'s device to connect.`
-    : "Scan this QR code from your child's device to initiate device join.";
+    ? t('childQr.modal.childDesc', {
+        name: targetChildName,
+        defaultValue: `On ${targetChildName}'s phone, choose Join Family → Scan QR code. Keep this window open.`,
+      })
+    : t('childQr.modal.defaultDesc', { defaultValue: "Scan this QR code from your child's device to start pairing." });
 
   const step3 = isNewChild
-    ? 'Approve to add your child to the family'
+    ? t('childQr.modal.step3New', { defaultValue: 'Approve to add your child to the family' })
     : targetChildName
-    ? `Approve to connect device for ${targetChildName}`
-    : 'Select existing child profile & approve';
+    ? t('childQr.modal.step3Child', { name: targetChildName, defaultValue: `Approve to connect device for ${targetChildName}` })
+    : t('childQr.modal.step3Default', { defaultValue: 'Select existing child profile & approve' });
+
+  const content = (
+    <div className="p-4 sm:p-6 text-center">
+      {loading ? (
+        <div className="py-12 flex flex-col items-center gap-3">
+          <RefreshCw className="w-8 h-8 text-indigo-600 animate-spin" />
+          <p className="text-sm font-medium text-slate-500 dark:text-slate-300">
+            {t('childQr.modal.loading', { defaultValue: 'Loading one-time QR code...' })}
+          </p>
+        </div>
+      ) : error ? (
+        <div className="py-8 flex flex-col items-center gap-3">
+          <div className="p-3 rounded-full bg-red-50 dark:bg-red-950/50 text-red-600">
+            <X className="w-6 h-6" />
+          </div>
+          <p role="alert" className="text-sm text-red-600 dark:text-red-400 font-medium">{error}</p>
+          <button
+            onClick={fetchToken}
+            className="mt-2 px-4 py-2 rounded-xl bg-indigo-600 text-white font-medium text-sm hover:bg-indigo-700 transition-colors"
+          >
+            {t('childQr.modal.tryAgain', { defaultValue: 'Try Again' })}
+          </button>
+        </div>
+      ) : rawToken ? (
+        <div className="flex flex-col items-center gap-4">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            {description}
+          </p>
+
+          {/* QR Container with Standards-Compliant ISO/IEC 18004 QRCodeSVG */}
+          <div
+            data-testid="qr-code-container"
+            className="p-3 sm:p-4 rounded-2xl bg-white border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-center max-w-full"
+          >
+            <QRCodeSVG
+              value={joinLink}
+              size={200}
+              level="M"
+              marginSize={2}
+              aria-label={t('childQr.modal.qrAriaLabel', { defaultValue: 'Child device onboarding QR code' })}
+            />
+          </div>
+
+          {/* Hidden payload input for link test inspection */}
+          <input
+            type="hidden"
+            data-testid="qr-copy-link-input"
+            value={joinLink}
+            readOnly
+          />
+          <span data-testid="qr-raw-token" className="hidden">
+            {rawToken}
+          </span>
+
+          {/* Timer & Security Note */}
+          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 text-xs font-semibold">
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-900/50">
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('childQr.modal.expiresIn', { time: timeFormatted, defaultValue: `Expires in: ${timeFormatted}` })}</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('childQr.modal.oneTime', { defaultValue: 'One-Time Secure Link' })}</span>
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div className="w-full pt-2 flex flex-col gap-2">
+            <button
+              data-testid="copy-join-link-button"
+              onClick={handleCopy}
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold text-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+            >
+              {copied ? (
+                <>
+                  <Check className="w-4 h-4 text-emerald-600" />
+                  <span>{t('childQr.modal.copied', { defaultValue: 'Link Copied!' })}</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-4 h-4" />
+                  <span>{t('childQr.modal.copyLink', { defaultValue: 'Copy Join Link' })}</span>
+                </>
+              )}
+            </button>
+
+            <button
+              data-testid="refresh-qr-button"
+              onClick={fetchToken}
+              className="w-full flex items-center justify-center gap-2 py-2 px-4 rounded-xl text-indigo-600 dark:text-indigo-400 font-medium text-xs hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{t('childQr.modal.generateNew', { defaultValue: 'Generate New QR Code' })}</span>
+            </button>
+          </div>
+
+          {/* Step indicator */}
+          <div className="w-full mt-2 pt-4 border-t border-slate-100 dark:border-slate-800 text-left text-xs text-slate-500 dark:text-slate-400 space-y-1">
+            <div className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300">
+              <Smartphone className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+              <span>{t('childQr.modal.nextTitle', { defaultValue: 'What happens next?' })}</span>
+            </div>
+            <ol className="list-decimal list-inside space-y-1 pl-1">
+              <li>{t('childQr.modal.step1', { defaultValue: 'Child scans QR code on their device' })}</li>
+              <li>{t('childQr.modal.step2', { defaultValue: 'Join request appears on your screen and in Approval Center' })}</li>
+              <li>{step3}</li>
+            </ol>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-      <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-100 dark:border-slate-800 overflow-hidden">
+    <div
+      data-testid="connect-child-qr-modal"
+      className="fixed inset-0 z-[65] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
+    >
+      <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-100 dark:border-slate-800 max-h-[90dvh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-slate-100 dark:border-slate-800 gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 shrink-0">
               <QrCode className="w-5 h-5" />
             </div>
-            <h3 className="font-bold text-lg text-slate-900 dark:text-white">
+            <h3 className="font-bold text-base sm:text-lg text-slate-900 dark:text-white truncate">
               {title}
             </h3>
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-xl text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+            aria-label={t('childQr.prompt.dismiss', { defaultValue: 'Close' })}
+            className="p-2 rounded-xl text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Content */}
-        <div className="p-6 text-center">
-          {loading ? (
-            <div className="py-12 flex flex-col items-center gap-3">
-              <RefreshCw className="w-8 h-8 text-indigo-600 animate-spin" />
-              <p className="text-sm font-medium text-slate-500">Loading one-time QR code...</p>
-            </div>
-          ) : error ? (
-            <div className="py-8 flex flex-col items-center gap-3">
-              <div className="p-3 rounded-full bg-red-50 dark:bg-red-950/50 text-red-600">
-                <X className="w-6 h-6" />
-              </div>
-              <p className="text-sm text-red-600 font-medium">{error}</p>
-              <button
-                onClick={fetchToken}
-                className="mt-2 px-4 py-2 rounded-xl bg-indigo-600 text-white font-medium text-sm hover:bg-indigo-700 transition-colors"
-              >
-                Try Again
-              </button>
-            </div>
-          ) : rawToken ? (
-            <div className="flex flex-col items-center gap-4">
-              <p className="text-sm text-slate-600 dark:text-slate-300">
-                {description}
-              </p>
-
-              {/* QR Container with Standards-Compliant ISO/IEC 18004 QRCodeSVG */}
-              <div
-                data-testid="qr-code-container"
-                className="p-4 rounded-2xl bg-white border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-center"
-              >
-                <QRCodeSVG
-                  value={joinLink}
-                  size={200}
-                  level="M"
-                  marginSize={2}
-                  aria-label="Child device onboarding QR code"
-                />
-              </div>
-
-              {/* Hidden payload input for link test inspection */}
-              <input
-                type="hidden"
-                data-testid="qr-copy-link-input"
-                value={joinLink}
-                readOnly
-              />
-              <span data-testid="qr-raw-token" className="hidden">
-                {rawToken}
-              </span>
-
-              {/* Timer & Security Note */}
-              <div className="flex items-center gap-4 text-xs font-semibold">
-                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-900/50">
-                  <Clock className="w-3.5 h-3.5" />
-                  <span>Expires in: {timeFormatted}</span>
-                </div>
-                <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>One-Time Secure Token</span>
-                </div>
-              </div>
-
-              {/* Actions */}
-              <div className="w-full pt-2 flex flex-col gap-2">
-                <button
-                  data-testid="copy-join-link-button"
-                  onClick={handleCopy}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold text-sm hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-                >
-                  {copied ? (
-                    <>
-                      <Check className="w-4 h-4 text-emerald-600" />
-                      <span>Link Copied!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-4 h-4" />
-                      <span>Copy Join Link</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  data-testid="refresh-qr-button"
-                  onClick={fetchToken}
-                  className="w-full flex items-center justify-center gap-2 py-2 px-4 rounded-xl text-indigo-600 dark:text-indigo-400 font-medium text-xs hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition-colors"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Generate New QR Code</span>
-                </button>
-              </div>
-
-              {/* Step indicator */}
-              <div className="w-full mt-2 pt-4 border-t border-slate-100 dark:border-slate-800 text-left text-xs text-slate-500 space-y-1">
-                <div className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300">
-                  <Smartphone className="w-3.5 h-3.5 text-indigo-500" />
-                  <span>What happens next?</span>
-                </div>
-                <ol className="list-decimal list-inside space-y-1 text-slate-500 dark:text-slate-400 pl-1">
-                  <li>Child scans QR code on their device</li>
-                  <li>Join request appears in your Approval Center</li>
-                  <li>{step3}</li>
-                </ol>
-              </div>
-            </div>
-          ) : null}
-        </div>
+        {sessionId && targetChildId ? (
+          <Suspense fallback={content}>
+            <LiveChildPairing sessionId={sessionId} childId={targetChildId} name={targetChildName || t('childQr.prompt.defaultChild', { defaultValue: 'your child' })} onClose={onClose}>
+              {content}
+            </LiveChildPairing>
+          </Suspense>
+        ) : content}
       </div>
     </div>
   );

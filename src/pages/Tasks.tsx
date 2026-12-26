@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isActiveMember } from '../lib/roles';
 import { PageLoader } from '../components/ui/PageLoader';
 import { Button } from '../components/ui/Button';
 import { useStore } from '../store/useStore';
@@ -163,7 +164,7 @@ export function Tasks() {
                   <label className="block text-sm font-medium text-gray-700">{t('tasks:form.assignedChild')}</label>
                   <select value={formData.assigneeId} onChange={e => setFormData({...formData, assigneeId: e.target.value})} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md bg-white">
                     <option value="">{t('tasks:form.anyoneShared')}</option>
-                    {familyMembers.filter(m => m.role === 'child').map(child => (
+                    {familyMembers.filter(m => m.role === 'child' && isActiveMember(m)).map(child => (
                       <option key={child.id} value={child.id}>{child.displayName}</option>
                     ))}
                   </select>

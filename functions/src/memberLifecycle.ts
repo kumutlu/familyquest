@@ -119,6 +119,8 @@ export async function archiveMemberImpl(
   validateClientReqId(input?.clientReqId);
   const { db } = ctx;
 
+  let archivedChildFamilyId: string | null = null;
+
   await db.runTransaction(async (t: Transaction) => {
     const [callerSnap, targetSnap] = await Promise.all([
       t.get(db.doc(`users/${callerUid}`)),
@@ -155,6 +157,10 @@ export async function archiveMemberImpl(
       throw new HttpsError('failed-precondition', 'TARGET_INACTIVE');
     }
 
+    if (isChildRole(target.role)) {
+      archivedChildFamilyId = familyId;
+    }
+
     t.update(db.doc(`users/${targetUid}`), {
       lifecycle: 'archived',
       archivedAt: FieldValue.serverTimestamp(),
@@ -172,6 +178,69 @@ export async function archiveMemberImpl(
       archivedBy: callerUid,
     }, { merge: true });
   });
+
+  if (archivedChildFamilyId) {
+    // Best-effort cleanup of active QR sessions and pending QR join requests
+    // for the archived child. Historical data (wallet, tasks, ledger) is untouched.
+    const familyId = archivedChildFamilyId;
+    const nowMs = (ctx.now ? ctx.now() : new Date()).getTime();
+    const BATCH_LIMIT = 500;
+    const batch = db.batch();
+    let batchCount = 0;
+
+    try {
+      const pendingRequests = await db
+        .collection(`families/${familyId}/child_qr_join_requests`)
+        .where('targetChildId', '==', targetUid)
+        .limit(BATCH_LIMIT)
+        .get();
+      for (const doc of pendingRequests.docs) {
+        const data = doc.data() as Record<string, any>;
+        if (data.status === 'pending') {
+          batch.update(doc.ref, {
+            status: 'cancelled',
+            cancellationReason: 'child_archived',
+            resolvedAtMs: nowMs,
+          });
+          batch.delete(db.doc(`families/${familyId}/notifications/qr_join_${doc.id}`));
+          batchCount += 2;
+        }
+      }
+    } catch {
+      /* best-effort */
+    }
+
+    try {
+      const activeSessions = await db
+        .collection(`families/${familyId}/child_qr_sessions`)
+        .where('targetChildId', '==', targetUid)
+        .limit(BATCH_LIMIT)
+        .get();
+      for (const doc of activeSessions.docs) {
+        const data = doc.data() as Record<string, any>;
+        if (data.status === 'active') {
+          batch.update(doc.ref, {
+            status: 'revoked',
+            revokedReason: 'child_archived',
+            revokedAtMs: nowMs,
+          });
+          batchCount += 1;
+          if (typeof data.tokenHash === 'string' && data.tokenHash) {
+            batch.update(db.doc(`childQrTokenLookup/${data.tokenHash}`), {
+              status: 'revoked',
+            });
+            batchCount += 1;
+          }
+        }
+      }
+    } catch {
+      /* best-effort */
+    }
+
+    if (batchCount > 0) {
+      await batch.commit();
+    }
+  }
 
   return { targetUid, lifecycle: 'archived' };
 }

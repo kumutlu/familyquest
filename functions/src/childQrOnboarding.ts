@@ -26,6 +26,25 @@ function getNowMs(ctx: ChildQrOnboardingContext): number {
   return ctx.nowMs ? ctx.nowMs() : Date.now();
 }
 
+function inactive(data: Record<string, any>) {
+  return (
+    data.lifecycle === 'archived' ||
+    data.lifecycle === 'removed' ||
+    data.status === 'deleted' ||
+    data.status === 'disabled' ||
+    data.disabled === true ||
+    (data.hasLogin === true && data.loginEnabled === false)
+  );
+}
+
+function loginDisabled(data: Record<string, any> | undefined | null): boolean {
+  return Boolean(data && (data.status === 'disabled' || data.loginEnabled === false));
+}
+
+function expired(data: Record<string, any>, ctx: ChildQrOnboardingContext) {
+  return typeof data.expiresAtMs === 'number' && data.expiresAtMs <= getNowMs(ctx);
+}
+
 function requireUid(request: CallableRequest<unknown>): string {
   const uid = request.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'AUTH_REQUIRED');
@@ -43,7 +62,7 @@ async function assertParentOfFamily(
   const snap = await ctx.db.doc(`users/${callerUid}`).get();
   if (!snap.exists) throw new HttpsError('permission-denied', 'NOT_AUTHORIZED');
   const caller = snap.data() as Record<string, any>;
-  if (caller.familyId !== familyId) throw new HttpsError('permission-denied', 'NOT_AUTHORIZED');
+  if (inactive(caller) || caller.familyId !== familyId) throw new HttpsError('permission-denied', 'NOT_AUTHORIZED');
   if (caller.role !== 'parent' && caller.role !== 'owner') {
     throw new HttpsError('permission-denied', 'NOT_AUTHORIZED');
   }
@@ -57,7 +76,7 @@ async function assertParentOfFamily(
 export async function generateChildQrTokenImpl(
   request: CallableRequest<unknown>,
   context: ChildQrOnboardingContext,
-): Promise<{ rawToken: string; expiresAtMs: number }> {
+): Promise<{ rawToken: string; expiresAtMs: number; qrSessionId: string }> {
   const uid = requireUid(request);
   const now = getNowMs(context);
   const expiresAtMs = now + QR_SESSION_TTL_MS;
@@ -67,7 +86,7 @@ export async function generateChildQrTokenImpl(
     throw new HttpsError('permission-denied', 'PARENT_REQUIRED');
   }
   const profile = profileSnap.data() as Record<string, any>;
-  if (!profile?.familyId || (profile.role !== 'owner' && profile.role !== 'parent')) {
+  if (!profile?.familyId || inactive(profile) || (profile.role !== 'owner' && profile.role !== 'parent')) {
     throw new HttpsError('permission-denied', 'PARENT_REQUIRED');
   }
 
@@ -85,8 +104,12 @@ export async function generateChildQrTokenImpl(
       throw new HttpsError('not-found', 'CHILD_NOT_FOUND');
     }
     const targetData = targetSnap.data() as Record<string, any>;
-    if (targetData.familyId !== familyId || targetData.role !== 'child') {
+    if (targetData.familyId !== familyId || targetData.role !== 'child' || !targetData.isManaged || inactive(targetData)) {
       throw new HttpsError('failed-precondition', 'INVALID_TARGET_CHILD');
+    }
+    const loginSnap = await context.db.doc(`families/${familyId}/childLogins/${targetChildId}`).get();
+    if (loginSnap.exists && loginDisabled(loginSnap.data() as Record<string, any>)) {
+      throw new HttpsError('failed-precondition', 'CHILD_LOGIN_DISABLED');
     }
   } else if (intent === 'new_child_join') {
     if (targetChildId) {
@@ -110,6 +133,7 @@ export async function generateChildQrTokenImpl(
   await context.db.runTransaction(async (transaction) => {
     for (const docSnap of activeSessions.docs) {
       const data = docSnap.data();
+      if ((data.targetChildId ?? null) !== targetChildId) continue;
       transaction.update(docSnap.ref, {
         status: 'revoked',
         revokedAtMs: now,
@@ -147,7 +171,7 @@ export async function generateChildQrTokenImpl(
     });
   });
 
-  return { rawToken, expiresAtMs };
+  return { rawToken, expiresAtMs, qrSessionId: sessionId };
 }
 
 /**
@@ -158,7 +182,7 @@ export async function generateChildQrTokenImpl(
 export async function scanChildQrTokenImpl(
   input: { token?: string },
   context: ChildQrOnboardingContext,
-): Promise<{ valid: true; expiresAtMs: number }> {
+): Promise<{ valid: true; expiresAtMs: number; intent?: string }> {
   const token = typeof input?.token === 'string' ? input.token.trim() : '';
   if (!token) {
     throw new HttpsError('invalid-argument', 'INVALID_QR_TOKEN');
@@ -198,7 +222,7 @@ export async function scanChildQrTokenImpl(
     throw new HttpsError('failed-precondition', 'QR_EXPIRED');
   }
 
-  return { valid: true, expiresAtMs: session.expiresAtMs };
+  return { valid: true, expiresAtMs: session.expiresAtMs, ...(session.intent ? { intent: session.intent } : {}) };
 }
 
 /**
@@ -262,8 +286,8 @@ export async function submitChildQrJoinRequestImpl(
     .where('familyId', '==', familyId)
     .get();
   const parentUids = usersSnap.docs
-    .map((docSnap) => docSnap.data() as Record<string, any>)
-    .filter((u) => u.role === 'parent' || u.role === 'owner')
+    .map((docSnap) => ({ ...docSnap.data(), id: docSnap.id } as Record<string, any>))
+    .filter((u) => !inactive(u) && (u.role === 'parent' || u.role === 'owner'))
     .map((u) => u.id || u.uid)
     .filter(Boolean);
 
@@ -286,16 +310,35 @@ export async function submitChildQrJoinRequestImpl(
       throw new HttpsError('failed-precondition', 'QR_ALREADY_USED');
     }
 
+    if (expired(liveSession.data()!, context)) throw new HttpsError('failed-precondition', 'QR_EXPIRED');
+
+    const sessionData = liveSession.data() as Record<string, any>;
+    const intent = sessionData?.intent ?? (sessionData?.targetChildId ? 'existing_child_device_bind' : undefined);
+    const targetChildId = sessionData?.targetChildId ?? null;
+
+    if (targetChildId) {
+      const targetSnap = await transaction.get(context.db.doc(`users/${targetChildId}`));
+      const targetData = targetSnap.exists ? (targetSnap.data() as Record<string, any>) : null;
+      const loginSnap = await transaction.get(context.db.doc(`families/${familyId}/childLogins/${targetChildId}`));
+      const loginData = loginSnap.exists ? (loginSnap.data() as Record<string, any>) : null;
+      if (
+        !targetData ||
+        targetData.familyId !== familyId ||
+        targetData.role !== 'child' ||
+        targetData.isManaged !== true ||
+        inactive(targetData) ||
+        loginDisabled(loginData)
+      ) {
+        throw new HttpsError('failed-precondition', 'CHILD_INACTIVE');
+      }
+    }
+
     transaction.update(lookupRef, { status: 'consumed' });
     transaction.update(sessionRef, {
       status: 'consumed',
       consumedAtMs: now,
       consumedByRequestId: requestId,
     });
-
-    const sessionData = liveSession.data() as Record<string, any>;
-    const intent = sessionData?.intent ?? (sessionData?.targetChildId ? 'existing_child_device_bind' : undefined);
-    const targetChildId = sessionData?.targetChildId ?? null;
 
     transaction.set(requestRef, {
       requestId,
@@ -403,7 +446,7 @@ export async function getChildQrJoinStatusImpl(
 
   return {
     requestId,
-    status: String(reqData.status ?? 'pending'),
+    status: expired(reqData, context) ? 'expired' : String(reqData.status ?? 'pending'),
     expiresAtMs: Number(reqData.expiresAtMs ?? 0),
   };
 }
@@ -448,6 +491,7 @@ export async function approveChildQrJoinRequestImpl(
     throw new HttpsError('not-found', 'JOIN_REQUEST_NOT_FOUND');
   }
   const reqData = reqSnap.data() as Record<string, any>;
+  if (expired(reqData, context)) throw new HttpsError('failed-precondition', 'REQUEST_EXPIRED');
   if (reqData.status === 'approved') {
     const approvedChildId = reqData.selectedManagedChildId || reqData.approvedChildId;
     return { requestId, selectedManagedChildId: approvedChildId, status: 'approved' };
@@ -474,37 +518,77 @@ export async function approveChildQrJoinRequestImpl(
     if (child.familyId !== familyId) {
       throw new HttpsError('failed-precondition', 'CHILD_NOT_IN_FAMILY');
     }
-    if (child.role !== 'child' || child.status === 'deleted') {
+    if (child.role !== 'child' || child.isManaged !== true || inactive(child)) {
       throw new HttpsError('failed-precondition', 'INVALID_TARGET_CHILD');
     }
 
-    await context.db.runTransaction(async (transaction) => {
-      const liveReq = await transaction.get(reqRef);
-      if (!liveReq.exists) throw new HttpsError('not-found', 'JOIN_REQUEST_NOT_FOUND');
-      const liveData = liveReq.data() as Record<string, any>;
-      if (liveData.status === 'approved') return;
-      if (liveData.status !== 'pending') throw new HttpsError('failed-precondition', 'REQUEST_NOT_PENDING');
-
-      transaction.update(reqRef, {
-        status: 'approved',
-        resolvedAtMs: now,
-        resolvedBy: callerUid,
-        selectedManagedChildId: targetChildId,
-        approvedChildId: targetChildId,
-        resolvedAt: FieldValue.serverTimestamp(),
-      });
-
-      if (clientReqId) {
-        const idemRef = context.db.doc(`families/${familyId}/qrIdempotency/${clientReqId}`);
-        transaction.set(idemRef, {
-          clientReqId,
-          operation: 'approveChildQrJoinRequest',
-          status: 'completed',
-          result: { requestId, selectedManagedChildId: targetChildId, status: 'approved' },
-          createdAt: FieldValue.serverTimestamp(),
-        });
+    const loginRef = context.db.doc(`families/${familyId}/childLogins/${targetChildId}`);
+    const login = await loginRef.get();
+    // Onboarding creates only the profile and wallet. Never create a second profile
+    // or overwrite an existing login. The identity has no credentials until linked.
+    const auth = context.auth ?? getAuth();
+    let provisionedUid: string | undefined;
+    if (!login.exists) {
+      if (child.authUid || child.hasLogin) throw new HttpsError('failed-precondition', 'CHILD_INACTIVE');
+      const identity = await auth.createUser({ uid: generateEntropyToken(), displayName: child.displayName });
+      provisionedUid = identity.uid;
+    }
+    try {
+      if (provisionedUid) {
+        await auth.setCustomUserClaims(provisionedUid, { role: 'child', managedChild: true, childId: targetChildId, familyId });
       }
-    });
+      const linkedUid = await context.db.runTransaction(async (transaction) => {
+        const liveReq = await transaction.get(reqRef);
+        const liveChild = (await transaction.get(childRef)).data();
+        const liveLogin = (await transaction.get(loginRef)).data();
+        const parent = (await transaction.get(context.db.doc(`users/${callerUid}`))).data();
+        if (!parent || inactive(parent) || parent.familyId !== familyId || !['owner', 'parent'].includes(parent.role)) {
+          throw new HttpsError('permission-denied', 'NOT_AUTHORIZED');
+        }
+        const liveData = liveReq.data();
+        if (!liveData) throw new HttpsError('not-found', 'JOIN_REQUEST_NOT_FOUND');
+        if (expired(liveData, context)) throw new HttpsError('failed-precondition', 'REQUEST_EXPIRED');
+        if (liveData.status === 'approved' && liveData.selectedManagedChildId === targetChildId) return liveLogin?.authUid;
+        if (liveData.status !== 'pending') throw new HttpsError('failed-precondition', 'REQUEST_NOT_PENDING');
+        if (!liveChild || liveChild.familyId !== familyId || liveChild.role !== 'child' ||
+            liveChild.isManaged !== true || inactive(liveChild)) throw new HttpsError('failed-precondition', 'CHILD_INACTIVE');
+        if (!liveLogin && provisionedUid && !liveChild.authUid && !liveChild.hasLogin) {
+          transaction.update(childRef, { authUid: provisionedUid });
+          transaction.set(loginRef, { authUid: provisionedUid, childId: targetChildId, familyId,
+            status: 'enabled', createdAtMs: now, createdAt: FieldValue.serverTimestamp() });
+        } else if (!liveLogin?.authUid || loginDisabled(liveLogin) ||
+                   (liveChild.authUid && liveLogin.authUid !== liveChild.authUid)) {
+          throw new HttpsError('failed-precondition', 'CHILD_INACTIVE');
+        }
+        transaction.update(reqRef, {
+          status: 'approved',
+          resolvedAtMs: now,
+          resolvedBy: callerUid,
+          selectedManagedChildId: targetChildId,
+          approvedChildId: targetChildId,
+          resolvedAt: FieldValue.serverTimestamp(),
+        });
+
+        if (clientReqId) {
+          const idemRef = context.db.doc(`families/${familyId}/qrIdempotency/${clientReqId}`);
+          transaction.set(idemRef, {
+            clientReqId,
+            operation: 'approveChildQrJoinRequest',
+            status: 'completed',
+            result: { requestId, selectedManagedChildId: targetChildId, status: 'approved' },
+            createdAt: FieldValue.serverTimestamp(),
+          });
+        }
+        return liveLogin?.authUid ?? provisionedUid;
+      });
+      if (linkedUid === provisionedUid) provisionedUid = undefined;
+    } finally {
+      // A concurrent approval may have won. Never delete a committed identity.
+      if (provisionedUid && (await loginRef.get()).data()?.authUid !== provisionedUid) {
+        await auth.deleteUser(provisionedUid);
+      }
+    }
+
 
     return { requestId, selectedManagedChildId: targetChildId, status: 'approved' };
   }
@@ -565,6 +649,7 @@ export async function approveChildQrJoinRequestImpl(
     const liveData = liveReq.data() as Record<string, any>;
     if (liveData.status === 'approved') return;
 
+    if (liveData.status !== 'pending' || expired(liveData, context)) throw new HttpsError('failed-precondition', 'REQUEST_NOT_PENDING');
     // Canonical profile matching createManagedMember / Add Child flow
     transaction.set(userRef, {
       uid: childId,
@@ -658,6 +743,9 @@ export async function rejectChildQrJoinRequestImpl(
       throw new HttpsError('not-found', 'JOIN_REQUEST_NOT_FOUND');
     }
     const data = liveReq.data() as Record<string, any>;
+    if (expired(data, context)) {
+      throw new HttpsError('failed-precondition', 'REQUEST_EXPIRED');
+    }
     if (data.status !== 'pending') {
       throw new HttpsError('failed-precondition', 'REQUEST_NOT_PENDING');
     }
@@ -711,6 +799,7 @@ export async function exchangeApprovedChildQrRequestImpl(
     throw new HttpsError('not-found', 'JOIN_REQUEST_NOT_FOUND');
   }
   const reqData = reqSnap.data() as Record<string, any>;
+  if (expired(reqData, context)) throw new HttpsError('failed-precondition', 'REQUEST_EXPIRED');
   if (reqData.status !== 'approved') {
     throw new HttpsError('failed-precondition', 'REQUEST_NOT_APPROVED');
   }
@@ -726,7 +815,7 @@ export async function exchangeApprovedChildQrRequestImpl(
     throw new HttpsError('failed-precondition', 'CHILD_INACTIVE');
   }
   const child = childSnap.data() as Record<string, any>;
-  if (child.familyId !== familyId || child.role !== 'child' || child.isManaged !== true || child.status === 'deleted') {
+  if (child.familyId !== familyId || child.role !== 'child' || child.isManaged !== true || inactive(child)) {
     throw new HttpsError('failed-precondition', 'CHILD_INACTIVE');
   }
 
@@ -735,7 +824,7 @@ export async function exchangeApprovedChildQrRequestImpl(
     throw new HttpsError('failed-precondition', 'CHILD_INACTIVE');
   }
   const existingAuthUid = String(loginSnap.data()?.authUid ?? child.authUid ?? '');
-  if (!existingAuthUid) {
+  if (!existingAuthUid || loginDisabled(loginSnap.data() as Record<string, any>) || child.authUid !== existingAuthUid) {
     throw new HttpsError('failed-precondition', 'CHILD_INACTIVE');
   }
 

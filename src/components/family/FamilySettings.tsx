@@ -1,3 +1,4 @@
+import { ConnectChildDeviceQrModal } from '../ConnectChildDeviceQrModal';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -6,7 +7,7 @@ import { Button } from '../ui/Button';
 import { Avatar } from '../ui/Avatar';
 import { Users, Globe, AlertTriangle, Copy, Save, Edit, CheckCircle, Loader2, Shield } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { isOwnerRole, isParentRole, isChildRole, isAdultRole } from '../../lib/roles';
+import { isOwnerRole, isParentRole, isChildRole, isAdultRole, isActiveMember } from '../../lib/roles';
 import { getRoleLabel } from '../../lib/roles';
 import { updateFamilySettings, approveJoinRequest, rejectJoinRequest, SEASONAL_EVENT_KEYS } from '../../lib/api';
 import { regenerateFamilyCode } from '../../lib/familyMembershipApi';
@@ -27,6 +28,8 @@ import {
   removeMemberFromFamily,
   changeMemberRole,
   transferOwnership,
+  isTargetNotInFamilyError,
+  mapMemberLifecycleErrorKey,
 } from '../../lib/memberLifecycleApi';
 import { ConfirmLifecycleDialog } from './ConfirmLifecycleDialog';
 import { AdultInviteCard } from './AdultInviteCard';
@@ -77,6 +80,8 @@ export function FamilySettings({ onSectionChange }: FamilySettingsProps) {
   const [showAddChildModal, setShowAddChildModal] = useState(false);
   const [showAdultInvite, setShowAdultInvite] = useState(false);
   const [editingMember, setEditingMember] = useState<any>(null);
+  const [pairChildId, setPairChildId] = useState<string | null>(null);
+  const pairChild = pairChildId && familyMembers?.find(m => m.id === pairChildId && m.isManaged && isChildRole(m.role) && isActiveMember(m));
   const [createLoginFor, setCreateLoginFor] = useState<ChildLoginMember | null>(null);
   const [approvalRoles, setApprovalRoles] = useState<Record<string, 'child' | 'parent' | 'adult'>>({});
 
@@ -137,6 +142,20 @@ export function FamilySettings({ onSectionChange }: FamilySettingsProps) {
       onSectionChange(activeSection);
     }
   }, [activeSection, onSectionChange]);
+
+  // Automatically close stale member modals if the target disappears from familyMembers
+  useEffect(() => {
+    if (!familyMembers) return;
+    if (pairChildId && !familyMembers.some(m => m.id === pairChildId && isActiveMember(m))) {
+      setPairChildId(null);
+    }
+    if (editingMember && !familyMembers.some(m => m.id === editingMember.id)) {
+      setEditingMember(null);
+    }
+    if (confirmAction && !familyMembers.some(m => m.id === confirmAction.member.id)) {
+      setConfirmAction(null);
+    }
+  }, [familyMembers, pairChildId, editingMember, confirmAction]);
 
   // Reset family name when data changes
   useEffect(() => {
@@ -411,7 +430,17 @@ export function FamilySettings({ onSectionChange }: FamilySettingsProps) {
       setConfirmAction(null);
     } catch (error: any) {
       console.error('Lifecycle action failed:', error);
-      showToast(error?.message || t('familySettings.approveJoinRequestError'), 'error');
+      if (isTargetNotInFamilyError(error)) {
+        useStore.setState(s => ({
+          familyMembers: (s.familyMembers || []).filter(m => m.id !== target.id),
+        }));
+        setConfirmAction(null);
+        setEditingMember((prev: any) => (prev?.id === target.id ? null : prev));
+        setPairChildId((prev: string | null) => (prev === target.id ? null : prev));
+        showToast(t('familySettings.lifecycleErrors.targetNotInFamily'), 'info');
+      } else {
+        showToast(t(mapMemberLifecycleErrorKey(error)), 'error');
+      }
     } finally {
       setBusyUid(null);
     }
@@ -695,6 +724,12 @@ export function FamilySettings({ onSectionChange }: FamilySettingsProps) {
       )}
 
       {/* Members Section */}
+      {pairChild && isParentOrOwner && (
+        <ConnectChildDeviceQrModal key={pairChild.id} isOpen intent="existing_child_device_bind"
+          targetChildId={pairChild.id} targetChildName={pairChild.displayName}
+          onClose={() => setPairChildId(null)} />
+      )}
+
       {activeSection === 'members' && (
         <div className="space-y-6">
           <Section
@@ -711,7 +746,7 @@ export function FamilySettings({ onSectionChange }: FamilySettingsProps) {
                 </h3>
                 <div className="space-y-3">
                   {familyMembers
-                    .filter(m => (isParentRole(m.role) || isAdultRole(m.role)) && m.lifecycle !== 'archived')
+                    .filter(m => (isParentRole(m.role) || isAdultRole(m.role)) && isActiveMember(m))
                     .map(member => (
                     <Card key={member.id}>
                       <CardContent className="p-4 flex items-center justify-between gap-3">
@@ -772,7 +807,7 @@ export function FamilySettings({ onSectionChange }: FamilySettingsProps) {
                   {t('familySettings.children')}
                 </h3>
                 <div className="space-y-3">
-                  {familyMembers.filter(m => isChildRole(m.role) && m.lifecycle !== 'archived').map(member => (
+                  {familyMembers.filter(m => isChildRole(m.role) && isActiveMember(m)).map(member => (
                     <Card key={member.id}>
                       <CardContent className="p-4">
                         <div className="flex items-center justify-between gap-3">
@@ -803,10 +838,15 @@ export function FamilySettings({ onSectionChange }: FamilySettingsProps) {
                           )}
                         </div>
                         {member.isManaged && isParentOrOwner && (
+                          <>
+                          <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => setPairChildId(member.id)}>
+                            {t('familySettings.connectDevice')}
+                          </Button>
                           <ChildLoginSection
                             member={member}
                             onRequestCreate={setCreateLoginFor}
                           />
+                          </>
                         )}
                       </CardContent>
                     </Card>

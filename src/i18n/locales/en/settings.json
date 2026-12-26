@@ -308,6 +308,7 @@
     "approve": "Approve",
     "reject": "Reject",
     "rejectionReason": "Not approved",
+    "connectDevice": "Connect personal device",
     "memberArchive": "Archive member",
     "memberRemove": "Remove from family",
     "memberChangeRole": "Change role",
@@ -327,6 +328,22 @@
     "changeRoleConfirmTitle": "Change {{name}}'s role?",
     "changeRoleConfirmBody": "{{name}} will become a {{role}}.",
     "restoreConfirmTitle": "Restore {{name}}?",
-    "restoreConfirmBody": "{{name}} will return to active membership with all their history intact."
+    "restoreConfirmBody": "{{name}} will return to active membership with all their history intact.",
+    "lifecycleErrors": {
+      "targetNotInFamily": "This member is no longer in your family. Your list has been refreshed.",
+      "notAuthorized": "You don't have permission to perform this action.",
+      "cannotArchiveSelf": "You cannot archive your own account.",
+      "cannotArchiveOwner": "The family owner cannot be archived or modified this way.",
+      "cannotRemoveSelf": "You cannot remove yourself from the family here.",
+      "cannotRemoveOwner": "The family owner cannot be removed.",
+      "childRemoveNotSupported": "Archive the child or delete them from Danger Zone instead.",
+      "targetInactive": "This member is already inactive.",
+      "targetNotArchived": "This member is already active.",
+      "targetNotEligible": "This member cannot receive family ownership.",
+      "alreadyOwner": "You are already the family owner.",
+      "invalidRole": "Please choose a valid family role.",
+      "network": "Couldn't reach Queki. Check your connection and try again.",
+      "generic": "We couldn't update this member. Please try again."
+    }
   }
 }

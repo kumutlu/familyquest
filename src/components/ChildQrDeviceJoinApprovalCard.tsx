@@ -1,3 +1,4 @@
+import { PairingCheck } from './PairingCheck';
 import { useState } from 'react';
 
 import { Card, CardContent } from './ui/Card';
@@ -97,6 +98,7 @@ export function ChildQrDeviceJoinApprovalCard({
               </p>
             )}
 
+            {isPending && hasTargetChild && <PairingCheck requestId={request.id} parent />}
             {isPending && !isNewChild && !hasTargetChild && (
               <div className="mt-3 p-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-2">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">

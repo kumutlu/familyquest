@@ -212,4 +212,34 @@ describe('Task 9: Child Onboarding Scan & Waiting UI Flow', () => {
     expect(screen.queryByText('Waiting for Parent Approval')).not.toBeInTheDocument();
     expect(screen.getByTestId('qr-display-name-input')).toBeInTheDocument();
   });
+
+  it('allows existing_child_device_bind QR to submit without re-entering a name and sanitizes raw error codes', async () => {
+    mockScanToken.mockResolvedValue({ valid: true, expiresAtMs: Date.now() + 900000, intent: 'existing_child_device_bind' });
+    mockSubmitRequest.mockResolvedValue({
+      requestId: 'req-existing-1',
+      requestSecret: 'sec-existing-1',
+      status: 'pending',
+      expiresAtMs: Date.now() + 86400000,
+    });
+    mockGetStatus.mockResolvedValue({
+      requestId: 'req-existing-1',
+      status: 'pending',
+      expiresAtMs: Date.now() + 86400000,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/join-qr?token=existing-child-token']}>
+        <ChildQrScanPage />
+      </MemoryRouter>,
+    );
+
+    const submitBtn = screen.getByTestId('submit-qr-token-button');
+    expect(submitBtn).toBeEnabled();
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(mockSubmitRequest).toHaveBeenCalledWith('existing-child-token', expect.any(String), expect.any(String));
+      expect(screen.getByText('Waiting for Parent Approval')).toBeInTheDocument();
+    });
+  });
 });

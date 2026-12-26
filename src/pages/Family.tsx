@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from '../store/useStore';
 import { PageLoader } from '../components/ui/PageLoader';
@@ -40,6 +40,12 @@ export function Family() {
   const [editingMember, setEditingMember] = useState<any>(null);
   const [createLoginFor, setCreateLoginFor] = useState<ChildLoginMember | null>(null);
   const [selectedManageChild, setSelectedManageChild] = useState<any>(null);
+
+  useEffect(() => {
+    if (selectedManageChild && !familyMembers.some((m) => m.id === selectedManageChild.id)) {
+      setSelectedManageChild(null);
+    }
+  }, [familyMembers, selectedManageChild]);
   const [toast, setToast] = useState<ToastData | null>(null);
   const [isChallengeModalOpen, setIsChallengeModalOpen] = useState(false);
   const [challengeData, setChallengeData] = useState({

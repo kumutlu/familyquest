@@ -83,7 +83,23 @@ function makeFakeDb() {
         const realId = id || Math.random().toString(36).slice(2);
         return makeRef(`${path}/${realId}`);
       },
-      where: () => ({ limit: () => ({ get: async () => ({ empty: true, docs: [], size: 0 }) }) }),
+      where: (field: string, _op: string, value: unknown) => {
+        const runQuery = (limitN?: number) => {
+          const out: any[] = [];
+          for (const [docPath, data] of store.entries()) {
+            const parent = docPath.slice(0, docPath.lastIndexOf('/'));
+            if (parent !== path) continue;
+            if ((data as Record<string, unknown>)[field] !== value) continue;
+            out.push({ id: docPath.split('/').pop(), data: () => data, ref: makeRef(docPath) });
+          }
+          const docs = limitN === undefined ? out : out.slice(0, limitN);
+          return { empty: docs.length === 0, docs, size: docs.length };
+        };
+        return {
+          limit: (n: number) => ({ get: async () => runQuery(n) }),
+          get: async () => runQuery(),
+        };
+      },
       add: async (data: Record<string, unknown>) => {
         const ref = db.collection(path).doc();
         ref.set(data);
@@ -111,7 +127,22 @@ function makeFakeDb() {
       }
       return result;
     },
-    batch: () => ({ delete: () => {}, commit: async () => {} }),
+    batch: () => {
+      const ops: Array<['update' | 'delete', FakeRef, Record<string, unknown>]> = [];
+      return {
+        update: (ref: FakeRef, data: Record<string, unknown>) => ops.push(['update', ref, data]),
+        delete: (ref: FakeRef) => ops.push(['delete', ref, {}]),
+        commit: async () => {
+          for (const [op, ref, data] of ops.splice(0)) {
+            if (op === 'delete') store.delete(ref.path);
+            else {
+              const existing = store.get(ref.path) ?? {};
+              store.set(ref.path, mergeWithDeletes(existing, data));
+            }
+          }
+        },
+      };
+    },
   };
   return db as any;
 }
@@ -270,6 +301,43 @@ describe('restoreMember — authorization', () => {
     await expect(
       restoreMemberImpl(makeCtx(db), 'owner1', { targetUid: 'owner1', clientReqId: REQ }),
     ).rejects.toThrowError(/CANNOT_RESTORE_OWNER/);
+  });
+
+  it('archiving a child revokes active QR sessions, cancels pending QR requests and removes stale QR notifications while preserving history', async () => {
+    db.store.set(`families/${FAMILY_ID}/child_qr_sessions/sess-c1`, {
+      qrSessionId: 'sess-c1',
+      targetChildId: 'child1',
+      tokenHash: 'hash-c1',
+      status: 'active',
+    });
+    db.store.set(`childQrTokenLookup/hash-c1`, {
+      qrSessionId: 'sess-c1',
+      familyId: FAMILY_ID,
+      targetChildId: 'child1',
+      status: 'active',
+    });
+    db.store.set(`families/${FAMILY_ID}/child_qr_join_requests/req-c1`, {
+      requestId: 'req-c1',
+      targetChildId: 'child1',
+      status: 'pending',
+    });
+    db.store.set(`families/${FAMILY_ID}/notifications/qr_join_req-c1`, {
+      id: 'qr_join_req-c1',
+      requestId: 'req-c1',
+    });
+
+    await archiveMemberImpl(makeCtx(db), 'owner1', { targetUid: 'child1', clientReqId: REQ });
+
+    expect(db.store.get(`families/${FAMILY_ID}/child_qr_sessions/sess-c1`)?.status).toBe('revoked');
+    expect(db.store.get('childQrTokenLookup/hash-c1')?.status).toBe('revoked');
+    expect(db.store.get(`families/${FAMILY_ID}/child_qr_join_requests/req-c1`)?.status).toBe('cancelled');
+    expect(db.store.get(`families/${FAMILY_ID}/child_qr_join_requests/req-c1`)?.cancellationReason).toBe('child_archived');
+    expect(db.store.has(`families/${FAMILY_ID}/notifications/qr_join_req-c1`)).toBe(false);
+
+    // Historical ledger preserved
+    expect(db.store.has(`families/${FAMILY_ID}/task_completions/tc1`)).toBe(true);
+    expect(db.store.has(`families/${FAMILY_ID}/wallet_transactions/wt1`)).toBe(true);
+    expect(db.store.has(`families/${FAMILY_ID}/gamification_events/ge1`)).toBe(true);
   });
 });
 

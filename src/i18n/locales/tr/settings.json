@@ -308,6 +308,7 @@
     "approve": "Onayla",
     "reject": "Reddet",
     "rejectionReason": "Onaylanmadı",
+    "connectDevice": "Kişisel cihaz bağla",
     "memberArchive": "Üyeyi arşivle",
     "memberRemove": "Aileden çıkar",
     "memberChangeRole": "Rolü değiştir",
@@ -327,6 +328,22 @@
     "changeRoleConfirmTitle": "{{name}} kişisinin rolü değiştirilsin mi?",
     "changeRoleConfirmBody": "{{name}} artık bir {{role}} olacak.",
     "restoreConfirmTitle": "{{name}} geri yüklensin mi?",
-    "restoreConfirmBody": "{{name}} tüm geçmişi korunarak aktif üyeliğe döner."
+    "restoreConfirmBody": "{{name}} tüm geçmişi korunarak aktif üyeliğe döner.",
+    "lifecycleErrors": {
+      "targetNotInFamily": "Bu üye artık ailenizde değil. Listeniz güncellendi.",
+      "notAuthorized": "Bu işlemi yapmak için yetkiniz yok.",
+      "cannotArchiveSelf": "Kendi hesabınızı arşivleyemezsiniz.",
+      "cannotArchiveOwner": "Aile sahibi bu şekilde arşivlenemez veya değiştirilemez.",
+      "cannotRemoveSelf": "Kendinizi buradan aileden çıkaramazsınız.",
+      "cannotRemoveOwner": "Aile sahibi çıkarılamaz.",
+      "childRemoveNotSupported": "Çocuğu arşivleyin veya Tehlike Bölgesi'nden silin.",
+      "targetInactive": "Bu üye zaten aktif değil.",
+      "targetNotArchived": "Bu üye zaten aktif.",
+      "targetNotEligible": "Bu üyeye aile sahipliği devredilemez.",
+      "alreadyOwner": "Zaten aile sahibisiniz.",
+      "invalidRole": "Lütfen geçerli bir aile rolü seçin.",
+      "network": "Queki’ye ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
+      "generic": "Bu üye güncellenemedi. Lütfen tekrar deneyin."
+    }
   }
 }

@@ -1195,3 +1195,90 @@ describe('childQrOnboarding — Explicit Intent Architecture & New Child Creatio
     expect(fixture.documents.get(`families/family-1/wallets/child_qr_${legacyRequestId}`)).toBeUndefined();
   });
 });
+
+describe('Pair a phone with a manually added profile', () => {
+  async function setup() {
+    const f = fakeContext();
+    const parent = { auth: { uid: 'mum' }, data: { targetChildId: 'one' } } as any;
+    f.documents.set('users/mum', { familyId: 'home', role: 'owner' });
+    for (const id of ['one', 'two']) {
+      f.documents.set('users/' + id, { familyId: 'home', role: 'child', isManaged: true, displayName: id, rewardPoints: 42 });
+    }
+    f.documents.set('families/home/wallets/one', { balance: 120 });
+    const { rawToken } = await generateChildQrTokenImpl(parent, f.context);
+    const handle = await submitChildQrJoinRequestImpl({ token: rawToken, requesterDisplayName: 'two' }, {} as any, f.context);
+    const approve = () => approveChildQrJoinRequestImpl({ familyId: 'home', requestId: handle.requestId, selectedManagedChildId: 'two' }, parent, f.context);
+    const open = () => exchangeApprovedChildQrRequestImpl(handle, f.context);
+    return { ...f, handle, approve, open, parent, rawToken };
+  }
+  it('waits for the parent, pins the original child and preserves wallet and siblings', async () => {
+    const f = await setup();
+    await expect(f.open()).rejects.toThrow('REQUEST_NOT_APPROVED');
+    expect(f.authUsers.size).toBe(0);
+    await f.approve();
+    await f.approve();
+    expect((await f.open()).childId).toBe('one');
+    expect(f.authUsers.size).toBe(1);
+    expect(f.documents.get('users/one')).toMatchObject({ rewardPoints: 42, authUid: f.createdTokens[0].uid });
+    expect(f.documents.get('users/two')?.authUid).toBeUndefined();
+    expect(f.documents.get('families/home/wallets/one')).toEqual({ balance: 120 });
+    expect(f.documents.get('families/home/notifications/qr_join_' + f.handle.requestId)?.recipientIds).toEqual(['mum']);
+  });
+  it('blocks expired approval and subsequent access', async () => {
+    const f = await setup();
+    f.setMockTime(f.handle.expiresAtMs + 1);
+    expect((await getChildQrJoinStatusImpl(f.handle, f.context)).status).toBe('expired');
+    await expect(f.approve()).rejects.toThrow('REQUEST_EXPIRED');
+    expect(f.authUsers.size).toBe(0);
+  });
+  it('does not grant access if the child is archived after approval', async () => {
+    const f = await setup();
+    await f.approve();
+    f.documents.get('users/one')!.lifecycle = 'archived';
+    await expect(f.open()).rejects.toThrow('CHILD_INACTIVE');
+  });
+  it('blocks generating a QR when child login is disabled or child is marked disabled', async () => {
+    const f = fakeContext();
+    const parent = { auth: { uid: 'mum' }, data: { targetChildId: 'one' } } as any;
+    f.documents.set('users/mum', { familyId: 'home', role: 'owner' });
+    f.documents.set('users/one', { familyId: 'home', role: 'child', isManaged: true, displayName: 'One', hasLogin: true, loginEnabled: false });
+    await expect(generateChildQrTokenImpl(parent, f.context)).rejects.toThrow('INVALID_TARGET_CHILD');
+
+    f.documents.set('users/one', { familyId: 'home', role: 'child', isManaged: true, displayName: 'One', disabled: true });
+    await expect(generateChildQrTokenImpl(parent, f.context)).rejects.toThrow('INVALID_TARGET_CHILD');
+
+    f.documents.set('users/one', { familyId: 'home', role: 'child', isManaged: true, displayName: 'One', hasLogin: true, loginEnabled: true });
+    f.documents.set('families/home/childLogins/one', { authUid: 'auth-one', status: 'disabled', loginEnabled: false });
+    await expect(generateChildQrTokenImpl(parent, f.context)).rejects.toThrow('CHILD_LOGIN_DISABLED');
+  });
+  it('blocks submitting a join request if the target child was deleted, archived, or disabled after QR generation', async () => {
+    for (const mutate of [
+      (f: any) => f.documents.delete('users/one'),
+      (f: any) => { f.documents.get('users/one')!.lifecycle = 'archived'; },
+      (f: any) => { f.documents.get('users/one')!.disabled = true; },
+      (f: any) => { f.documents.set('families/home/childLogins/one', { authUid: 'auth-one', status: 'disabled', loginEnabled: false }); },
+    ]) {
+      const f = fakeContext();
+      const parent = { auth: { uid: 'mum' }, data: { targetChildId: 'one' } } as any;
+      f.documents.set('users/mum', { familyId: 'home', role: 'owner' });
+      f.documents.set('users/one', { familyId: 'home', role: 'child', isManaged: true, displayName: 'One' });
+      const { rawToken } = await generateChildQrTokenImpl(parent, f.context);
+      mutate(f);
+      await expect(
+        submitChildQrJoinRequestImpl({ token: rawToken, requesterDisplayName: 'One' }, {} as any, f.context),
+      ).rejects.toThrow('CHILD_INACTIVE');
+    }
+  });
+  it('rejects rejecting an already-expired request', async () => {
+    const f = await setup();
+    f.setMockTime(f.handle.expiresAtMs + 1);
+    await expect(
+      rejectChildQrJoinRequestImpl({ familyId: 'home', requestId: f.handle.requestId }, f.parent, f.context),
+    ).rejects.toThrow('REQUEST_EXPIRED');
+  });
+  it('blocks approving or exchanging when childLogin loginEnabled is false', async () => {
+    const f = await setup();
+    f.documents.set('families/home/childLogins/one', { authUid: 'auth-one', status: 'enabled', loginEnabled: false });
+    await expect(f.approve()).rejects.toThrow('CHILD_INACTIVE');
+  });
+});

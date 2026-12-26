@@ -68,10 +68,10 @@ function callable<TIn, TOut>(name: string, instance: Functions = functions) {
 export async function generateChildQrToken(payload?: {
   intent?: 'new_child_join' | 'existing_child_device_bind';
   targetChildId?: string;
-}): Promise<{ rawToken: string; expiresAtMs: number }> {
+}): Promise<{ rawToken: string; qrSessionId?: string; expiresAtMs: number }> {
   const result = await callable<
     { intent?: 'new_child_join' | 'existing_child_device_bind'; targetChildId?: string } | void,
-    { rawToken: string; expiresAtMs: number }
+    { rawToken: string; qrSessionId?: string; expiresAtMs: number }
   >('generateChildQrToken')(payload);
   return result.data;
 }
@@ -155,6 +155,13 @@ export type ChildQrErrorKey =
   | 'auth:childQr.errors.notFound'
   | 'auth:childQr.errors.nameRequired'
   | 'auth:childQr.errors.nameTooLong'
+  | 'auth:childQr.errors.childNotFound'
+  | 'auth:childQr.errors.childInactive'
+  | 'auth:childQr.errors.childLoginDisabled'
+  | 'auth:childQr.errors.requestExpired'
+  | 'auth:childQr.errors.requestNotApproved'
+  | 'auth:childQr.errors.requestNotPending'
+  | 'auth:childQr.errors.notAuthorized'
   | 'auth:childQr.errors.network'
   | 'auth:childQr.errors.generic';
 
@@ -174,6 +181,15 @@ export function mapChildQrErrorKey(error: unknown): ChildQrErrorKey {
   if (reason === 'JOIN_REQUEST_NOT_FOUND') return 'auth:childQr.errors.notFound';
   if (reason === 'REQUESTER_NAME_REQUIRED') return 'auth:childQr.errors.nameRequired';
   if (reason === 'REQUESTER_NAME_TOO_LONG') return 'auth:childQr.errors.nameTooLong';
+  if (reason === 'CHILD_NOT_FOUND') return 'auth:childQr.errors.childNotFound';
+  if (reason === 'CHILD_INACTIVE' || reason === 'INVALID_TARGET_CHILD' || reason === 'CHILD_NOT_IN_FAMILY') {
+    return 'auth:childQr.errors.childInactive';
+  }
+  if (reason === 'CHILD_LOGIN_DISABLED') return 'auth:childQr.errors.childLoginDisabled';
+  if (reason === 'REQUEST_EXPIRED') return 'auth:childQr.errors.requestExpired';
+  if (reason === 'REQUEST_NOT_APPROVED') return 'auth:childQr.errors.requestNotApproved';
+  if (reason === 'REQUEST_NOT_PENDING') return 'auth:childQr.errors.requestNotPending';
+  if (reason === 'PARENT_REQUIRED' || reason === 'NOT_AUTHORIZED') return 'auth:childQr.errors.notAuthorized';
 
   return 'auth:childQr.errors.generic';
 }

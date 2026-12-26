@@ -20,6 +20,7 @@ import { ConnectChildDeviceQrModal } from '../ConnectChildDeviceQrModal';
 import { ChildLoginSection } from './ChildLoginSection';
 import { CreateChildLoginDialog } from './CreateChildLoginDialog';
 import { deleteChild, mapChildLoginError } from '../../lib/childLoginApi';
+import { isTargetNotInFamilyError } from '../../lib/memberLifecycleApi';
 import { useStore } from '../../store/useStore';
 import { formatMoney } from '../../lib/walletPresentation';
 
@@ -128,6 +129,15 @@ export function ManageChildDialog({
       onChildDeleted?.();
       onClose();
     } catch (err: any) {
+      if (isTargetNotInFamilyError(err)) {
+        useStore.setState(s => ({
+          familyMembers: (s.familyMembers || []).filter(m => m.id !== member.id),
+        }));
+        setIsConfirmingDelete(false);
+        onChildDeleted?.();
+        onClose();
+        return;
+      }
       setDeleteError(mapChildLoginError(err));
     } finally {
       deleteInFlight.current = false;

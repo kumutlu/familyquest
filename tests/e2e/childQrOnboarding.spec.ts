@@ -135,7 +135,7 @@ test.describe('Child QR Device Onboarding E2E Flow', () => {
     await expect(childPage.getByText('Request Approved!')).toBeVisible({ timeout: 15000 });
 
     // Wait for redirect to child dashboard / main shell
-    await expect(childPage.getByText('Child Leo')).toBeVisible({ timeout: 15000 });
+    await expect(childPage.getByTestId('child-identity-name')).toHaveText('Child Leo', { timeout: 15000 });
 
     await parentContext.close();
     await childContext.close();

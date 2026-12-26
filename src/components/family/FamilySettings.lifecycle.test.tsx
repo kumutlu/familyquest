@@ -13,13 +13,17 @@ const mockRemoveMember = vi.fn();
 const mockChangeRole = vi.fn();
 const mockTransferOwnership = vi.fn();
 
-vi.mock('../../lib/memberLifecycleApi', () => ({
-  archiveMember: (...args: any[]) => mockArchiveMember(...args),
-  restoreMember: (...args: any[]) => mockRestoreMember(...args),
-  removeMemberFromFamily: (...args: any[]) => mockRemoveMember(...args),
-  changeMemberRole: (...args: any[]) => mockChangeRole(...args),
-  transferOwnership: (...args: any[]) => mockTransferOwnership(...args),
-}));
+vi.mock('../../lib/memberLifecycleApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/memberLifecycleApi')>();
+  return {
+    ...actual,
+    archiveMember: (...args: any[]) => mockArchiveMember(...args),
+    restoreMember: (...args: any[]) => mockRestoreMember(...args),
+    removeMemberFromFamily: (...args: any[]) => mockRemoveMember(...args),
+    changeMemberRole: (...args: any[]) => mockChangeRole(...args),
+    transferOwnership: (...args: any[]) => mockTransferOwnership(...args),
+  };
+});
 
 // generateClientReqId is already mocked by the familyDeletionApi mock below.
 vi.mock('../../lib/familyDeletionApi', () => ({
@@ -252,5 +256,29 @@ describe('FamilySettings — child self-management prohibition', () => {
     expect(screen.queryByRole('button', { name: 'Make owner' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remove from family' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Change role' })).not.toBeInTheDocument();
+  });
+
+  it('reconciles stale child automatically on TARGET_NOT_IN_FAMILY without exposing raw backend codes', async () => {
+    const user = userEvent.setup();
+    mockArchiveMember.mockRejectedValueOnce({
+      code: 'functions/not-found',
+      message: 'TARGET_NOT_IN_FAMILY',
+    });
+    renderSettings('owner', [
+      { id: 'u1', displayName: 'Owner One', role: 'owner' },
+      { id: 'u2', displayName: 'Stale Kid', role: 'child', isManaged: true },
+    ]);
+    await goToMembers(user);
+
+    await user.click(screen.getByRole('button', { name: 'Archive member' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Archive member' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(useStore.getState().familyMembers.some(m => m.id === 'u2')).toBe(false);
+    });
+    expect(screen.getByText('This member is no longer in your family. Your list has been refreshed.')).toBeInTheDocument();
+    expect(screen.queryByText(/TARGET_NOT_IN_FAMILY/)).not.toBeInTheDocument();
   });
 });
