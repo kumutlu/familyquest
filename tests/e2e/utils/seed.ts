@@ -217,7 +217,7 @@ export async function seedTestFamily() {
 // test boundary discoverable without allowing browser code to write v2 records.
 export async function seedAdultInviteE2E() {
   await seedTestFamily();
-  await adminAuth.createUser({ uid: 'other1', email: 'other@test.com', password: 'password123', displayName: 'Other Family Adult' });
+  await adminAuth.createUser({ uid: 'other1', email: 'other@test.com', emailVerified: true, password: 'password123', displayName: 'Other Family Adult' });
   const batch = db.batch();
   batch.set(db.doc('families/other-fam'), {
     name: 'Other Family',

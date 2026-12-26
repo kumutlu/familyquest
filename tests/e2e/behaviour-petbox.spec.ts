@@ -8,10 +8,12 @@ test.describe('Behaviour & Pet Box Flows', () => {
   });
 
   test('Log Positive and Negative Behaviour', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await loginAs(page, 'parent@test.com');
 
-    // Open the behaviour logging modal via the Quick Action
-    await page.getByRole('button', { name: 'Log Behaviour' }).click();
+    // Open the behaviour logging modal via the Queki v2 Action Composer
+    await page.getByTestId('queki-centre-action').click();
+    await page.getByTestId('composer-log-behaviour').click();
     await expect(page.getByText('Log Behaviour').first()).toBeVisible();
 
     // Positive Behaviour
@@ -20,31 +22,35 @@ test.describe('Behaviour & Pet Box Flows', () => {
     await page.fill('input[placeholder*="Helped"]', 'Helped with groceries');
     await page.fill('input[type="number"]', '15');
     await page.getByRole('button', { name: 'Log Event' }).click();
+    await expect(page.getByText('Log Behaviour').first()).toBeHidden({ timeout: 10_000 });
 
-    // Check Notifications for positive event
-    await page.click('button[aria-label="Notifications"]');
-    await expect(page.locator('text="Helped with groceries"')).toBeVisible();
-    await page.click('button[aria-label="Notifications"]');
+    // Verify positive event is saved and visible on Child Leo's Behaviour History (/family/child1)
+    await page.goto('/family/child1');
+    await expect(page.getByText('Helped with groceries').first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('+15').first()).toBeVisible();
 
     // Negative Behaviour
-    await page.click('a[href="/"]');
-    await page.getByRole('button', { name: 'Log Behaviour' }).click();
+    await page.goto('/');
+    await page.getByTestId('queki-centre-action').click();
+    await page.getByTestId('composer-log-behaviour').click();
     await page.getByRole('button', { name: 'Negative' }).click();
     await page.selectOption('select', { label: 'Child Leo' });
     await page.fill('input[placeholder*="Helped"]', 'Didn\'t listen');
     await page.fill('input[type="number"]', '10'); // Points penalty
     await page.getByRole('button', { name: 'Log Event' }).click();
+    await expect(page.getByText('Log Behaviour').first()).toBeHidden({ timeout: 10_000 });
 
-    // Check Notifications for negative event
-    await page.click('button[aria-label="Notifications"]');
-    await expect(page.locator('text="Didn\'t listen"')).toBeVisible();
+    // Verify negative event is saved and visible on Child Leo's Behaviour History (/family/child1)
+    await page.goto('/family/child1');
+    await expect(page.getByText('Didn\'t listen').first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('-10').first()).toBeVisible();
   });
 
   test('Pet Box Expense', async ({ page }) => {
     await loginAs(page, 'parent@test.com');
 
     // Go to Pet Box Dashboard
-    await page.click('a[href="/pet-box"]');
+    await page.goto('/pet-box');
 
     // Add Expense
     await page.getByRole('button', { name: 'Add Expense' }).click();

@@ -75,7 +75,7 @@ test.describe('Refined Queki onboarding', () => {
     await expect(page.locator('input[type="email"]')).toBeVisible();
   });
 
-  test('Complete email onboarding creates exactly one family, child, and task', async ({ page }) => {
+  test('Complete email onboarding creates exactly one family and child', async ({ page }) => {
     const data = persona();
     await page.goto('/');
     await completeEmailOnboarding(page, data);
@@ -85,8 +85,8 @@ test.describe('Refined Queki onboarding', () => {
     expect(outcome.familyCount, 'exactly one family').toBe(1);
     expect(outcome.childCount, 'exactly one first managed child').toBe(1);
     expect(outcome.walletCount, 'exactly one first managed-child wallet').toBe(1);
-    expect(outcome.taskCount, 'exactly one first task').toBe(1);
-    expect(outcome.feedCount, 'exactly one first-task setup feed record').toBe(1);
+    expect(outcome.taskCount).toBe(0);
+    expect(outcome.feedCount).toBe(0);
   });
 
   test('A legitimate second child remains distinct while initial setup effects stay singular', async ({ page }) => {
@@ -96,10 +96,16 @@ test.describe('Refined Queki onboarding', () => {
     await signUpFromS7(page, data);
 
     await expect(page.getByRole('button', { name: 'Continue' })).toBeEnabled({ timeout: 20_000 });
-    await page.getByRole('button', { name: 'Add another child' }).click();
-    const addChildForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Add another child' }) });
-    await addChildForm.locator('input').fill('Second Child');
-    await addChildForm.getByRole('button', { name: 'Add another child' }).click();
+    await page.getByRole('button', { name: /add a child|add another child/i }).first().click();
+    const firstChildForm = page.locator('form').filter({ has: page.locator('input[type="text"]') });
+    await firstChildForm.locator('input[type="text"]').fill(data.child);
+    await firstChildForm.locator('button[type="submit"]').click();
+    await expect(page.getByText(data.child, { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: /add another child/i }).first().click();
+    const addChildForm = page.locator('form').filter({ has: page.locator('input[type="text"]') });
+    await addChildForm.locator('input[type="text"]').fill('Second Child');
+    await addChildForm.locator('button[type="submit"]').click();
     await expect(page.getByText('Second Child')).toBeVisible();
 
     await completePostAuth(page, data);
@@ -107,58 +113,50 @@ test.describe('Refined Queki onboarding', () => {
       familyCount: 1,
       childCount: 2,
       walletCount: 2,
-      taskCount: 1,
-      feedCount: 1,
+      taskCount: 0,
+      feedCount: 0,
     });
     expect(outcome).toMatchObject({
       familyCount: 1,
       childCount: 2,
       walletCount: 2,
-      taskCount: 1,
-      feedCount: 1,
+      taskCount: 0,
+      feedCount: 0,
     });
   });
 
   test('Refresh during pre-auth preserves the draft and resumes at the same step', async ({ page }) => {
     const data = persona();
     await page.goto('/');
-    // Drive to S4 and enter the child name, then refresh before continuing.
-    await driveToStep(page, data, 's4');
-    // Enter the child name at S4, then refresh before continuing.
-    await page.getByLabel(/child's first name/i).fill(data.child);
-    await expect(page.getByLabel(/child's first name/i)).toHaveValue(data.child);
+    // Drive to S6 and enter the family name, then refresh before continuing.
+    await driveToStep(page, data, 's6');
+    await page.getByLabel(/family name/i).fill(data.family);
+    await expect(page.getByLabel(/family name/i)).toHaveValue(data.family);
 
     // The draft save is an async effect; wait for it to be durably persisted
     // (sessionStorage/localStorage mirror) before refreshing so the reload
     // cannot race the write.
     await page.waitForFunction(
-      (child: string) => {
+      (family: string) => {
         const raw =
           sessionStorage.getItem('queki.onboardingDraft') ||
           localStorage.getItem('queki.onboardingDraft');
         if (!raw) return false;
         try {
-          return (JSON.parse(raw) as { childFirstName?: string }).childFirstName === child;
+          return (JSON.parse(raw) as { familyName?: string }).familyName === family;
         } catch {
           return false;
         }
       },
-      data.child,
+      data.family,
       { timeout: 5000 },
     );
 
     await page.reload();
-    // Draft survives: still on S4 with the entered value intact.
-    await expect(page.getByRole('heading', { name: /let's make this yours/i })).toBeVisible();
-    await expect(page.getByLabel(/child's first name/i)).toHaveValue(data.child);
-
-    // Continue from the restored S4 (draft already holds parent/relationship/child)
-    // through to S7, then complete the post-auth setup.
-    await page.getByRole('button', { name: /^continue$/i }).click();
-    await expect(page.getByRole('heading', { name: /here's how it works/i })).toBeVisible();
-    await page.getByRole('button', { name: /looks good/i }).click();
+    // Draft survives: still on S6 with the entered value intact.
     await expect(page.getByRole('heading', { name: /every family needs a name/i })).toBeVisible();
-    await page.getByLabel(/family name/i).fill(data.family);
+    await expect(page.getByLabel(/family name/i)).toHaveValue(data.family);
+
     await page.getByRole('button', { name: /^continue$/i }).click();
     await expect(page.getByRole('heading', { name: /your family is ready/i })).toBeVisible();
 
@@ -168,7 +166,7 @@ test.describe('Refined Queki onboarding', () => {
     const outcome = await getOnboardingOutcome(data.email);
     expect(outcome.familyCount).toBe(1);
     expect(outcome.childCount).toBe(1);
-    expect(outcome.taskCount).toBe(1);
+    expect(outcome.walletCount).toBe(1);
   });
 
   test('Refresh immediately after auth return (P1) does not duplicate the family', async ({ page }) => {
@@ -188,7 +186,7 @@ test.describe('Refined Queki onboarding', () => {
     const outcome = await getOnboardingOutcome(data.email);
     expect(outcome.familyCount, 'no duplicate family after P1 refresh').toBe(1);
     expect(outcome.childCount).toBe(1);
-    expect(outcome.taskCount).toBe(1);
+    expect(outcome.walletCount).toBe(1);
   });
 
   test('Refresh after family creation (before completion) resumes without duplicates', async ({ page }) => {
@@ -197,24 +195,24 @@ test.describe('Refined Queki onboarding', () => {
     await driveToStep(page, data, 's7');
     await signUpFromS7(page, data);
 
-    // Wait for P1 to create the family + child, then refresh before finishing.
+    // Wait for P1 to create the family, then refresh before finishing.
     await expect(page.getByRole('button', { name: /^continue$/i })).toBeEnabled({ timeout: 20000 });
     await page.reload();
     await expect(page.getByRole('heading', { name: /your family is taking shape/i })).toBeVisible({
       timeout: 20000,
     });
 
-    // Authoritative state already exists — no second family/child.
-    const mid = await getOnboardingOutcome(data.email, { familyCount: 1, childCount: 1 });
+    // Authoritative state already exists — no second family.
+    const mid = await getOnboardingOutcome(data.email, { familyCount: 1, childCount: 0 });
     expect(mid.familyCount).toBe(1);
-    expect(mid.childCount).toBe(1);
+    expect(mid.childCount).toBe(0);
 
     await completePostAuth(page, data);
 
     const outcome = await getOnboardingOutcome(data.email);
     expect(outcome.familyCount).toBe(1);
     expect(outcome.childCount).toBe(1);
-    expect(outcome.taskCount).toBe(1);
+    expect(outcome.walletCount).toBe(1);
   });
 
   test('Existing family owner never sees onboarding', async ({ page }) => {

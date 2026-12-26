@@ -15,8 +15,8 @@ import { collectE2ETimeline, isFirestoreTransportError } from './utils/timeline'
  * redirect loop that previously existed on the legacy flow.
  *
  * The legacy assertions ("Create family" button, "Welcome to Queki") are
- * removed; this now exercises the approved S1–S7 → P1–P3 flow and asserts the
- * authoritative exactly-once outcome plus stable post-setup routing.
+ * removed; this now exercises the active pre-auth (s1→s2→s3→s6→s7) → p1 flow
+ * and asserts the authoritative exactly-once outcome plus stable post-setup routing.
  */
 
 const PASSWORD = 'password123';
@@ -62,7 +62,8 @@ test('parent creates a family once and lands on the dashboard without a loop', a
   const outcome = await getOnboardingOutcome(data.email);
   expect(outcome.familyCount).toBe(1);
   expect(outcome.childCount).toBe(1);
-  expect(outcome.taskCount).toBe(1);
+  expect(outcome.walletCount).toBe(1);
+  expect(outcome.taskCount).toBe(0);
 
   // Scenario 4/5: refresh stays on the dashboard (no re-onboarding).
   await page.reload();

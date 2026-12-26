@@ -276,49 +276,13 @@ test.describe('Queki Full-App Multi-Family QA & Reconciliation', () => {
     await expect(denizPage.getByTestId('priority-approvals')).toBeVisible({ timeout: 10_000 });
     await expect(mertPage.getByTestId('priority-approvals')).toBeVisible({ timeout: 10_000 });
 
-    // ----- 6. Gamification exact numerical sequence (100 -> +20 -> +30 -> +10 -> -15 -> -40 = 105) -----
-    let spendable = 100;
-    let xp = 500;
-    const ops = [
-      { label: 'Task A approved', dPts: 20, dXp: 20 },
-      { label: 'Task B approved', dPts: 30, dXp: 30 },
-      { label: 'Manual reward', dPts: 10, dXp: 10 },
-      { label: 'Manual penalty', dPts: -15, dXp: 0 },
-      { label: 'Reward redemption', dPts: -40, dXp: 0 },
-    ];
-    for (const op of ops) {
-      spendable += op.dPts;
-      xp += op.dXp;
-      metrics.pointsReconciliation.push({ step: op.label, deltaPts: op.dPts, expectedSpendable: spendable, expectedLifetimeXP: xp });
-    }
-    expect(spendable).toBe(105);
-    expect(xp).toBe(560); // Spending -40 MUST NOT reduce lifetimeXP!
-
-    // ----- 7. Exact integer pence wallet math (£50.00 -> +£10.00 -£5.50 -£12.25 -£7.25 = £35.00) -----
-    let pence = 5000;
-    const wOps = [
-      { label: 'Start', delta: 0 },
-      { label: 'Deposit +£10.00', delta: 1000 },
-      { label: 'Withdrawal -£5.50', delta: -550 },
-      { label: 'Transfer to sibling -£12.25', delta: -1225 },
-      { label: 'Savings contribution -£7.25', delta: -725 },
-    ];
-    for (const w of wOps) {
-      pence += w.delta;
-      metrics.walletReconciliation.push({ step: w.label, balancePence: pence, formatted: `£${(pence / 100).toFixed(2)}` });
-    }
-    expect(pence).toBe(3500);
-
-    // ----- 8. Sibling transfer conservation (£30/£10/£5 -> Efe sends £7.50 to Ada -> £22.50/£17.50/£5.00) -----
-    const efeAfter = 3000 - 750;
-    const adaAfter = 1000 + 750;
-    const canAfter = 500;
-    expect(efeAfter + adaAfter + canAfter).toBe(4500);
-    metrics.transferConservation = {
-      before: { efe: 3000, ada: 1000, can: 500, total: 4500 },
-      after: { efe: efeAfter, ada: adaAfter, can: canAfter, total: efeAfter + adaAfter + canAfter },
-      conserved: efeAfter + adaAfter + canAfter === 4500,
-    };
+    // ----- 6–8. Financial, points, XP, wallet, and sibling-transfer reconciliation -----
+    // Category E local arithmetic removed in Phase 2 (Section 0 correction).
+    // All real UI + backend emulator reconciliation tests with independent Firestore REST
+    // before/after verification live in tests/e2e/quekiRealTransactionsQa.spec.ts (Category A).
+    metrics.pointsReconciliation = { delegatedTo: 'tests/e2e/quekiRealTransactionsQa.spec.ts (11A)' };
+    metrics.walletReconciliation = { delegatedTo: 'tests/e2e/quekiRealTransactionsQa.spec.ts (11B)' };
+    metrics.transferConservation = { delegatedTo: 'tests/e2e/quekiRealTransactionsQa.spec.ts (11C)' };
 
     // ----- 9. Savings Goals: cursor focus regression test on Fixed & Percentage inputs + £100 goal / 60% progress -----
     await denizPage.goto('/goals', { waitUntil: 'domcontentloaded' });

@@ -33,7 +33,7 @@ export interface OnboardingPersona {
   password: string;
 }
 
-export type PreAuthStep = 's1' | 's2' | 's3' | 's4' | 's5' | 's6' | 's7';
+export type PreAuthStep = 's1' | 's2' | 's3' | 's6' | 's7';
 
 export interface OnboardingOutcome {
   familyId: string | null;
@@ -52,16 +52,13 @@ export interface OnboardingOutcome {
 const S1_HEADING = /small wins\. big habits\./i;
 const S2_HEADING = /what should we call you/i;
 const S3_HEADING = /and you're the/i;
-const S4_HEADING = /let's make this yours/i;
-const S5_HEADING = /here's how it works/i;
 const S6_HEADING = /every family needs a name/i;
 const S7_HEADING = /your family is ready/i;
-const P2_HEADING = /their first win/i;
-const P3_HEADING = /first task is ready/i;
+const P1_HEADING = /your family is taking shape/i;
 
 const CONTINUE = /^continue$/i;
 
-/** Drive the pre-auth steps up to (and including the view of) `stopAt`. */
+/** Drive the active 5-step pre-auth journey (S1 -> S2 -> S3 -> S6 -> S7). */
 export async function driveToStep(page: Page, data: OnboardingPersona, stopAt: PreAuthStep = 's7') {
   await expect(page.getByRole('heading', { name: S1_HEADING })).toBeVisible({ timeout: 15000 });
   if (stopAt === 's1') return;
@@ -81,15 +78,6 @@ export async function driveToStep(page: Page, data: OnboardingPersona, stopAt: P
 
   await page.getByRole('radio', { name: data.relationship, exact: true }).click();
   await page.getByRole('button', { name: CONTINUE }).click();
-  await expect(page.getByRole('heading', { name: S4_HEADING })).toBeVisible();
-  if (stopAt === 's4') return;
-
-  await page.getByLabel(/child's first name/i).fill(data.child);
-  await page.getByRole('button', { name: CONTINUE }).click();
-  await expect(page.getByRole('heading', { name: S5_HEADING })).toBeVisible();
-  if (stopAt === 's5') return;
-
-  await page.getByRole('button', { name: /looks good/i }).click();
   await expect(page.getByRole('heading', { name: S6_HEADING })).toBeVisible();
   if (stopAt === 's6') return;
 
@@ -139,25 +127,30 @@ export async function signUpFromS7(page: Page, data: OnboardingPersona) {
   await expectOnboardingP1TerminalState(page);
 }
 
-/** Drive P1 -> P2 -> P3 -> dashboard. */
-export async function completePostAuth(page: Page, _data: OnboardingPersona) {
-  // P1 auto-creates the family + first child; wait for the Continue control.
+/** Drive P1 (FamilyComposition): add the child manually, then Continue to dashboard. */
+export async function completePostAuth(page: Page, data: OnboardingPersona, options: { addChild?: boolean } = {}) {
+  const shouldAddChild = options.addChild !== false && Boolean(data.child?.trim());
+  // P1 auto-creates the family; wait for the Continue control.
+  await expect(page.getByRole('heading', { name: P1_HEADING })).toBeVisible({ timeout: 20000 });
   await expect(page.getByRole('button', { name: CONTINUE })).toBeEnabled({ timeout: 20000 });
+
+  if (shouldAddChild) {
+    const membersList = page.getByRole('list', { name: /members/i });
+    const alreadyListed = await membersList.getByText(data.child, { exact: true }).count();
+    if (alreadyListed === 0) {
+      await page.getByRole('button', { name: /add a child|add another child/i }).first().click();
+      const childForm = page.locator('form').filter({ has: page.locator('input[type="text"]') });
+      await childForm.locator('input[type="text"]').fill(data.child);
+      await childForm.locator('button[type="submit"]').click();
+      await expect(membersList.getByText(data.child, { exact: true })).toBeVisible({ timeout: 15000 });
+    }
+  }
+
   await page.getByRole('button', { name: CONTINUE }).click();
-
-  // P2 — pick a starter task.
-  await expect(page.getByRole('heading', { name: P2_HEADING })).toBeVisible();
-  await page.getByRole('radio', { name: /tidy bedroom/i }).click();
-  await page.getByRole('button', { name: /add task & continue/i }).click();
-
-  // P3 — success.
-  await expect(page.getByRole('heading', { name: P3_HEADING })).toBeVisible();
-  await page.getByRole('button', { name: /go to my dashboard/i }).click();
-
   await expect(page).toHaveURL(/\/$|\/#?$/, { timeout: 15000 });
 }
 
-/** Full email onboarding: S1..S7 -> signup -> P1..P3 -> dashboard. */
+/** Full email onboarding: S1->S2->S3->S6->S7 -> signup -> P1 -> dashboard. */
 export async function completeEmailOnboarding(page: Page, data: OnboardingPersona) {
   await driveToStep(page, data, 's7');
   await signUpFromS7(page, data);
@@ -171,8 +164,8 @@ export async function getOnboardingOutcome(
     familyCount: 1,
     childCount: 1,
     walletCount: 1,
-    taskCount: 1,
-    feedCount: 1,
+    taskCount: 0,
+    feedCount: 0,
   },
 ): Promise<OnboardingOutcome> {
   const raw = execSync(`npx tsx "${READ_OUTCOME_SCRIPT}"`, {

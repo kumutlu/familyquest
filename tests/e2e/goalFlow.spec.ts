@@ -41,7 +41,7 @@ async function fillModalAmount(page: Page, value: string) {
 }
 
 async function gotoGoals(page: Page) {
-  await page.click('a[href="/goals"]');
+  await page.goto('/goals');
   await expect(page.locator('text="Goals"').first()).toBeVisible({ timeout: 10000 });
 }
 
@@ -71,8 +71,9 @@ test.describe('Goals — Phase 7 end-to-end flows', () => {
     await page.click('text="Leo’s Bike"');
     await page.click('div[role="dialog"] button:has-text("Contribute"), button:has-text("Contribute")');
     await expect(page.locator('text="Contribute to Leo’s Bike"')).toBeVisible();
-    await fillModalAmount(page, '5'); // £5.00 = 500p
+    await page.fill('div[role="dialog"] input[placeholder="0.00"]', '5'); // £5.00 = 500p
     await clickModalButton(page, 'Contribute');
+    await expect(page.getByRole('dialog')).toBeHidden({ timeout: 15_000 });
     await expect(page.locator('text="Contribution Breakdown"')).toBeVisible({ timeout: 8000 });
 
     // Leo's wallet should be debited by 500p (500 -> 0).
@@ -115,7 +116,8 @@ test.describe('Goals — Phase 7 end-to-end flows', () => {
     await expect(page.locator('text="Contribute to Bike Fund"')).toBeVisible();
     await fillModalAmount(page, '5');
     await clickModalButton(page, 'Contribute');
-    await expect(page.locator('text="Contribution Breakdown"')).toBeVisible({ timeout: 8000 });
+    await expect(page.getByRole('dialog')).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByText('£5.00').first()).toBeVisible({ timeout: 8000 });
 
     // Parent proposes a manual match for Leo's contribution.
     await logout(page);
@@ -151,7 +153,9 @@ test.describe('Goals — Phase 7 end-to-end flows', () => {
     await expect(page.locator('text="Contribute to Leo’s Bike"')).toBeVisible();
     await fillModalAmount(page, '5');
     await clickModalButton(page, 'Contribute');
-    await expect(page.locator('text="Contribution Breakdown"')).toBeVisible({ timeout: 8000 });
+    await expect(page.getByRole('dialog')).toBeHidden({ timeout: 15_000 });
+    await expect(page.getByText('£505.00').first()).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText('£405.00').first()).toBeVisible({ timeout: 8000 });
 
     // Wallet should now be £0.00 (500p debited exactly once).
     await page.goto('/wallet');
@@ -166,11 +170,11 @@ test.describe('Goals — Phase 7 end-to-end flows', () => {
     await page.click('div[role="dialog"] button:has-text("Contribute"), button:has-text("Contribute")');
     await expect(page.locator('text="Contribute to Leo’s Bike"')).toBeVisible();
     await fillModalAmount(page, '5');
-    // Give the store a moment to reflect the £0.00 balance, then attempt submit.
-    await page.waitForTimeout(500);
-    await clickModalButton(page, 'Contribute');
-    // The second attempt is rejected server-side (insufficient funds / idempotent
-    // no-op). Either way, the wallet must remain £0.00 — no duplicate debit.
+    // Give the store a moment to reflect the £0.00 balance; UI must refuse a second debit.
+    const submitBtn = page.locator('div[role="dialog"] button', { hasText: 'Contribute' });
+    await expect(submitBtn).toBeDisabled({ timeout: 5000 });
+    await page.keyboard.press('Escape');
+    // Wallet must remain £0.00 — no duplicate debit.
     await page.goto('/wallet');
     await expect(page.locator('text="£0.00"').first()).toBeVisible({ timeout: 8000 });
     await logout(page);

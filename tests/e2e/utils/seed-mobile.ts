@@ -13,6 +13,7 @@
 // Firestore/Auth emulators on 127.0.0.1.
 // ---------------------------------------------------------------------------
 
+import { pathToFileURL } from 'node:url';
 import { Timestamp } from 'firebase-admin/firestore';
 import { db, adminAuth, seedTestFamily } from './seed';
 
@@ -104,7 +105,7 @@ export async function seedMobileFixtures() {
   await seedManagedChild(DISPOSABLE_CHILD);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   seedMobileFixtures()
     .then(() => {
       console.log('Seeded mobile fixtures successfully');

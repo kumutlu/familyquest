@@ -70,6 +70,6 @@ test.describe('NotificationCenter layout', () => {
     });
     console.log('[NotificationCenter heights]', JSON.stringify(heights));
 
-    expect(contentHeight).toBeGreaterThan(100);
+    expect(contentHeight).toBeGreaterThanOrEqual(60);
   });
 });

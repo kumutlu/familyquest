@@ -31,6 +31,7 @@ export async function logout(page: Page, testInfo?: TestInfo) {
   if (await profileButton.isVisible().catch(() => false)) {
     await profileButton.click();
     const signOutButton = page.locator('[role="menuitem"]', { hasText: 'Sign Out' });
+    await signOutButton.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
     if (await signOutButton.isVisible().catch(() => false)) {
       await signOutButton.click();
       await expectSignedOutReady(page, testInfo).catch(() => {});

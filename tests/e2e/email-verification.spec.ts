@@ -58,8 +58,8 @@ test('real verification link preserves and resumes UID-bound family onboarding',
     familyCount: 1,
     childCount: 1,
     walletCount: 1,
-    taskCount: 1,
-    feedCount: 1,
+    taskCount: 0,
+    feedCount: 0,
   });
   expect(await countFamiliesForE2E()).toBe(familyCountBeforeAuth + 1);
 });

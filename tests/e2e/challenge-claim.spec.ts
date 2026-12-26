@@ -27,7 +27,9 @@ type Points = { rewardPoints: number; lifetimeXP: number };
 async function readUser(uid: string): Promise<Points> {
   const res = await fetch(
     `${EMULATOR}/v1/projects/${PROJECT}/databases/(default)/documents/users/${uid}`,
+    { headers: { Authorization: 'Bearer owner' } },
   );
+  if (!res.ok) throw new Error(`readUser(${uid}) failed (${res.status})`);
   const data = (await res.json()) as { fields?: Record<string, { integerValue?: string }> };
   const f = data.fields ?? {};
   return {
@@ -57,9 +59,18 @@ test.describe('Family Challenge claim + child celebration', () => {
     const before1 = await readUser('child1');
     const before2 = await readUser('child2');
 
-    // 2. Parent claims end-to-end
+    // 2. Parent claims end-to-end (dismiss FamilyWorldCelebration overlay if shown on /family)
     await loginAs(page, 'parent@test.com');
-    await page.click('a[href="/family"]');
+    await page.goto('/family');
+    const questDoneDialog = page.getByRole('dialog', { name: /Family Quest complete!/i });
+    const hasQuestDone = await questDoneDialog
+      .waitFor({ state: 'visible', timeout: 5000 })
+      .then(() => true)
+      .catch(() => false);
+    if (hasQuestDone) {
+      await questDoneDialog.getByRole('button', { name: /Tap to continue/i }).click();
+      await expect(questDoneDialog).toBeHidden();
+    }
     const claimBtn = page.getByRole('button', { name: /Claim/i });
     await expect(claimBtn).toBeVisible();
     await claimBtn.click();

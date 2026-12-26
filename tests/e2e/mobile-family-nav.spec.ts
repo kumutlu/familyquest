@@ -45,10 +45,18 @@ function collectPageErrors(page: Page) {
   return errors;
 }
 
-async function gotoFamily(page: Page) {
-  await page.goto('/family');
-  await expect(page.getByTestId('mobile-bottom-nav')).toBeVisible();
-  await expect(page.locator(`a[href="/family/${KEEP_CHILD_ID}"]`)).toBeVisible();
+function memberCard(page: Page, displayName: string) {
+  return page
+    .locator('div')
+    .filter({ has: page.locator('h4', { hasText: displayName }) })
+    .filter({ has: page.getByRole('button', { name: /connect personal device/i }) })
+    .last();
+}
+
+async function gotoFamilyMembers(page: Page) {
+  await page.goto('/settings?familySection=members');
+  await expect(page.getByTestId('queki-bottom-nav')).toBeVisible();
+  await expect(page.locator('h4', { hasText: KEEP_CHILD_NAME })).toBeVisible({ timeout: 15000 });
 }
 
 test.describe('Mobile — managed child actions and bottom navigation', () => {
@@ -60,9 +68,9 @@ test.describe('Mobile — managed child actions and bottom navigation', () => {
   test('A: tapping Reset password stays on Family and opens the reset flow', async ({ page }, testInfo) => {
     const errors = collectPageErrors(page);
     await loginAs(page, 'parent@test.com');
-    await gotoFamily(page);
+    await gotoFamilyMembers(page);
 
-    const card = page.locator(`a[href="/family/${KEEP_CHILD_ID}"]`);
+    const card = memberCard(page, KEEP_CHILD_NAME);
     await card.scrollIntoViewIfNeeded();
 
     const urlBefore = page.url();
@@ -96,12 +104,13 @@ test.describe('Mobile — managed child actions and bottom navigation', () => {
     await expect(card.getByRole('status')).toContainText(/Temporary password set/i, { timeout: 15000 });
     await expect(passwordField).toBeHidden();
 
-    // 6. Still on Family.
+    // 6. Still on Family Settings Members.
     await expect(page).toHaveURL(urlBefore);
 
-    // 7. The non-action part of the row still navigates to MemberProfile.
-    await card.getByText(KEEP_CHILD_NAME).first().tap();
-    await expect(page).toHaveURL(new RegExp(`/family/${KEEP_CHILD_ID}$`));
+    // 7. Tapping the child on /family Hub opens the Managed Mia detail drawer.
+    await page.goto('/family');
+    await page.getByRole('button', { name: new RegExp(`View ${KEEP_CHILD_NAME}`, 'i') }).tap();
+    await expect(page.getByRole('dialog', { name: KEEP_CHILD_NAME })).toBeVisible();
 
     expect(errors.filter(e => !/favicon|manifest|Download the React DevTools/i.test(e))).toEqual([]);
   });
@@ -116,9 +125,9 @@ test.describe('Mobile — managed child actions and bottom navigation', () => {
     });
 
     await loginAs(page, 'parent@test.com');
-    await gotoFamily(page);
+    await gotoFamilyMembers(page);
 
-    const card = page.locator(`a[href="/family/${DISPOSABLE_CHILD_ID}"]`);
+    const card = memberCard(page, DISPOSABLE_CHILD_NAME);
     await card.scrollIntoViewIfNeeded();
     const urlBefore = page.url();
 
@@ -148,7 +157,7 @@ test.describe('Mobile — managed child actions and bottom navigation', () => {
     expect(portalProof.overlayIsDirectBodyChild).toBe(true);
     expect(portalProof.insideMemberCard).toBe(false);
 
-    const nav = page.getByTestId('mobile-bottom-nav');
+    const nav = page.getByTestId('queki-bottom-nav');
     const navZ = await nav.evaluate(node => Number(getComputedStyle(node).zIndex));
     expect(Number(portalProof.overlayZIndex)).toBeGreaterThan(navZ);
 
@@ -180,13 +189,13 @@ test.describe('Mobile — managed child actions and bottom navigation', () => {
       button.click();
     });
 
-    // 8. Disposable child disappears from Family.
-    await expect(page.locator(`a[href="/family/${DISPOSABLE_CHILD_ID}"]`)).toHaveCount(0, { timeout: 20000 });
+    // 8. Disposable child disappears from Family Members.
+    await expect(page.locator('h4', { hasText: DISPOSABLE_CHILD_NAME })).toHaveCount(0, { timeout: 20000 });
     await expect(dialog).toBeHidden();
 
     // 9. Siblings remain.
-    await expect(page.locator(`a[href="/family/${KEEP_CHILD_ID}"]`)).toBeVisible();
-    await expect(page.locator('a[href="/family/child1"]')).toBeVisible();
+    await expect(page.locator('h4', { hasText: KEEP_CHILD_NAME })).toBeVisible();
+    await expect(page.locator('h4', { hasText: 'Child Leo' })).toBeVisible();
 
     // 10. Exactly one callable request was issued.
     expect(callableRequests.length).toBe(1);
@@ -210,7 +219,7 @@ test.describe('Mobile — managed child actions and bottom navigation', () => {
       await loginAs(page, 'parent@test.com');
       await page.goto(route.path);
 
-      const nav = page.getByTestId('mobile-bottom-nav');
+      const nav = page.getByTestId('queki-bottom-nav');
       await expect(nav).toBeVisible();
 
       const viewport = page.viewportSize()!;
@@ -263,22 +272,22 @@ test.describe('Mobile — managed child actions and bottom navigation', () => {
 
   test('C: an open dialog renders above the bottom navigation', async ({ page }) => {
     await loginAs(page, 'parent@test.com');
-    await gotoFamily(page);
+    await gotoFamilyMembers(page);
 
-    const card = page.locator(`a[href="/family/${DISPOSABLE_CHILD_ID}"]`);
+    const card = memberCard(page, DISPOSABLE_CHILD_NAME);
     await card.getByTestId('delete-child-button').tap();
 
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
 
-    const nav = page.getByTestId('mobile-bottom-nav');
+    const nav = page.getByTestId('queki-bottom-nav');
     const navBox = (await nav.boundingBox())!;
 
     // The topmost element at the centre of the navigation bar belongs to the
     // dialog overlay, proving the dialog stacks above the navigation.
     const topmostIsOverlay = await page.evaluate(({ x, y }) => {
       const element = document.elementFromPoint(x, y);
-      return !!element && !element.closest('[data-testid="mobile-bottom-nav"]');
+      return !!element && !element.closest('[data-testid="queki-bottom-nav"]');
     }, { x: navBox.x + navBox.width / 2, y: navBox.y + navBox.height / 2 });
 
     expect(topmostIsOverlay).toBe(true);

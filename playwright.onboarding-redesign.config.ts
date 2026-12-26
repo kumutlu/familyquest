@@ -3,6 +3,9 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: './tests/e2e',
   testMatch: /(?:onboarding|onboardingLoop|routing)\.spec\.ts/,
+  outputDir: process.env.ONBOARDING_GATE_ARTIFACT_DIR
+    ? `${process.env.ONBOARDING_GATE_ARTIFACT_DIR}/playwright-output`
+    : 'test-results',
   timeout: 90_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

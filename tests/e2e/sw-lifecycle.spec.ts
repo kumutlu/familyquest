@@ -135,13 +135,24 @@ test.describe('one-time legacy service-worker migration', () => {
     expect(migrated.loads).toBe(baseline + 1);
     expect(migrated.controllerChanges).toBeGreaterThanOrEqual(1);
     expect(migrated.inbound).toContain('LEGACY_SW_MIGRATION_NAVIGATING:legacy-82422c8-2026-08');
-    expect(migrated.controller?.state).toBe('activated');
+    // WebKit can report 'activating' briefly right as the navigated page finishes bootstrapping.
+    await expect.poll(
+      () => page.evaluate(() => navigator.serviceWorker.controller?.state),
+      { timeout: 10_000 },
+    ).toBe('activated');
 
     await expect(page.getByText('Welcome back', { exact: true })).toBeVisible({ timeout: 20_000 });
     await page.waitForFunction(() => Boolean((window as any).__QUEKI_STARTUP_METRICS__));
     const migrationBundleUrl = await page.locator('script[type="module"][src]').getAttribute('src');
     const migrationBundle = await (await page.request.get(new URL(migrationBundleUrl!, page.url()).toString())).text();
-    expect(migrationBundle).toContain('reversal-status');
+    let appBundle = migrationBundle;
+    if (!appBundle.includes('reversal-status')) {
+      const appChunkMatch = migrationBundle.match(/assets\/App-[^"']+\.js/);
+      if (appChunkMatch) {
+        appBundle = await (await page.request.get(new URL(`/${appChunkMatch[0]}`, page.url()).toString())).text();
+      }
+    }
+    expect(appBundle).toContain('reversal-status');
 
     // Waiting does not retrigger migration.
     await page.waitForTimeout(2_000);

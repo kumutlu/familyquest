@@ -88,7 +88,7 @@ test.describe('Mobile onboarding smoke — Refined Queki (390×844)', () => {
     expect(outcome.familyId, 'familyId set').toBeTruthy();
     expect(outcome.familyCount, 'exactly one family').toBe(1);
     expect(outcome.childCount, 'exactly one first managed child').toBe(1);
-    expect(outcome.taskCount, 'exactly one first task').toBe(1);
+    expect(outcome.walletCount, 'exactly one first managed-child wallet').toBe(1);
 
     // No auth/routing/family console errors during the run.
     const relevant = errors.filter((e) =>
@@ -133,6 +133,6 @@ test.describe('Mobile onboarding smoke — Refined Queki (390×844)', () => {
     const outcome = await getOnboardingOutcome(data.email);
     expect(outcome.familyCount).toBe(1);
     expect(outcome.childCount).toBe(1);
-    expect(outcome.taskCount).toBe(1);
+    expect(outcome.walletCount).toBe(1);
   });
 });

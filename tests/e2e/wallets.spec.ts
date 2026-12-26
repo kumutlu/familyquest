@@ -9,7 +9,7 @@ test.describe('Child Wallets Screen', () => {
 
   test('Owner can access wallets and add money', async ({ page }) => {
     await loginAs(page, 'owner@test.com');
-    await page.click('a[href="/wallets"]');
+    await page.goto('/wallets');
     await expect(page.locator('text="Child Wallets"')).toBeVisible();
 
     // Verify we see child wallet
@@ -29,14 +29,14 @@ test.describe('Child Wallets Screen', () => {
 
     // Dialog closes and the ledger entry is reflected in Recent Activity
     await expect(dialog).not.toBeVisible();
-    await expect(page.locator('text="Added £15.50"').first()).toBeVisible();
+    await expect(page.getByText(/£15\.50 added to Child Leo|Added £15\.50/i).first()).toBeVisible({ timeout: 10_000 });
 
     await logout(page);
   });
 
   test('Parent can access wallets and add money', async ({ page }) => {
     await loginAs(page, 'parent@test.com');
-    await page.click('a[href="/wallets"]');
+    await page.goto('/wallets');
     await expect(page.locator('text="Child Wallets"')).toBeVisible();
 
     // Open the Manage Wallet dialog for the first child (real current flow)
@@ -50,7 +50,7 @@ test.describe('Child Wallets Screen', () => {
 
     // Dialog closes and the ledger entry is reflected in Recent Activity
     await expect(dialog).not.toBeVisible();
-    await expect(page.locator('text="Added £5.00"').first()).toBeVisible();
+    await expect(page.getByText(/£5\.00 added to Child Leo|Added £5\.00/i).first()).toBeVisible({ timeout: 10_000 });
 
     await logout(page);
   });
@@ -63,6 +63,8 @@ test.describe('Child Wallets Screen', () => {
     // Try forcing navigation
     await page.goto('/wallets');
     // Should be redirected to home or somewhere else
+    await expect(page).toHaveURL(/\/$/, { timeout: 15_000 });
+    await expect(page.locator('button[aria-label="Profile menu"]')).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('text="Child Wallets"')).not.toBeVisible();
 
     await logout(page);
