@@ -537,6 +537,60 @@ describe('Goals — match proposal (BUG 1B regression)', () => {
       proposedMatchAmountPence: -100, status: 'proposed', createdBy: 'parent1', createdAt: serverTimestamp(),
     }));
   });
+
+  // BUG-024 regression: createMatchProposal writes BOTH match_proposals and an
+  // idempotency document with operationType 'goal_match_proposal' atomically.
+  it('BUG-024: parent can commit atomic createMatchProposal batch (proposal + goal_match_proposal idempotency) — ALLOWED', async () => {
+    const db = testEnv.authenticatedContext('owner1').firestore();
+    const batch = db.batch();
+    batch.set(doc(db, proposalPath('goal1', 'propAtomic')), {
+      proposalId: 'propAtomic',
+      goalId: 'goal1',
+      sourceContributionId: 'c1',
+      proposedMatchAmountPence: 200,
+      status: 'proposed',
+      createdBy: 'owner1',
+      createdAt: serverTimestamp(),
+    });
+    batch.set(doc(db, idemPath('goalMatch:c1:req-bug024')), {
+      operationType: 'goal_match_proposal',
+      actorId: 'owner1',
+      requestHash: 'hash-bug024',
+      status: 'completed',
+      resultRef: 'propAtomic',
+      goalId: 'goal1',
+      amountPence: 200,
+      createdAt: serverTimestamp(),
+      expiresAt: serverTimestamp(),
+    });
+    await assertSucceeds(batch.commit());
+  });
+
+  it('BUG-024: child cannot commit atomic createMatchProposal batch — DENIED', async () => {
+    const db = testEnv.authenticatedContext('child1').firestore();
+    const batch = db.batch();
+    batch.set(doc(db, proposalPath('goal1', 'propChildAtomic')), {
+      proposalId: 'propChildAtomic',
+      goalId: 'goal1',
+      sourceContributionId: 'c1',
+      proposedMatchAmountPence: 200,
+      status: 'proposed',
+      createdBy: 'child1',
+      createdAt: serverTimestamp(),
+    });
+    batch.set(doc(db, idemPath('goalMatch:c1:req-child-bug024')), {
+      operationType: 'goal_match_proposal',
+      actorId: 'child1',
+      requestHash: 'hash-child-bug024',
+      status: 'completed',
+      resultRef: 'propChildAtomic',
+      goalId: 'goal1',
+      amountPence: 200,
+      createdAt: serverTimestamp(),
+      expiresAt: serverTimestamp(),
+    });
+    await assertFails(batch.commit());
+  });
 });
 
 describe('Goals — direct balance / money writes denied', () => {
@@ -860,5 +914,310 @@ describe('Goals — deleteCancelledGoal security boundary', () => {
       expiresAt: serverTimestamp(),
     };
     await assertSucceeds(setDoc(doc(db, idemPath('delete:regression-req-2')), idemDoc));
+  });
+});
+
+describe('Goals — BUG-022 family goal child contribution', () => {
+  const buildContributeBatch = (
+    db: any,
+    {
+      goalId = 'goalFam',
+      childId,
+      actorId = childId,
+      amountPence = 200,
+      oldWalletBalance = 1000,
+      oldGoalAmount = 0,
+      goalStatus,
+      txId = 'goalTx1',
+      contribId = 'goalContrib1',
+      ledgerId = 'goalLedger1',
+      notifId = 'goalNotif1',
+      idemKey = 'goalContribution_goalFam_req1',
+      autoMatchPence = 0,
+    }: {
+      goalId?: string;
+      childId: string;
+      actorId?: string;
+      amountPence?: number;
+      oldWalletBalance?: number;
+      oldGoalAmount?: number;
+      goalStatus?: string;
+      txId?: string;
+      contribId?: string;
+      ledgerId?: string;
+      notifId?: string | null;
+      idemKey?: string;
+      autoMatchPence?: number;
+    },
+  ) => {
+    const batch = db.batch();
+    const finalGoalAmount = oldGoalAmount + amountPence + autoMatchPence;
+    batch.update(doc(db, `families/${FAMILY}/wallets/${childId}`), {
+      balance: oldWalletBalance - amountPence,
+      lastGoalTxId: txId,
+    });
+    batch.update(doc(db, goalPath(goalId)), {
+      currentAmountPence: finalGoalAmount,
+      ...(goalStatus ? { status: goalStatus } : {}),
+    });
+    batch.set(doc(db, `families/${FAMILY}/wallet_transactions/${txId}`), {
+      type: 'goal_contribution',
+      childId,
+      goalId,
+      amount: -amountPence,
+      familyId: FAMILY,
+      sourceId: txId,
+      status: 'completed',
+      timestamp: serverTimestamp(),
+      createdAt: serverTimestamp(),
+    });
+    batch.set(doc(db, contribPath(goalId, contribId)), {
+      contribId,
+      goalId,
+      type: 'child_contribution',
+      ownerType: 'child',
+      ownerId: childId,
+      amountPence,
+      matchPence: 0,
+      status: 'applied',
+      walletTxId: txId,
+      createdBy: actorId,
+      createdAt: serverTimestamp(),
+    });
+    batch.set(doc(db, ledgerPath(goalId, ledgerId)), {
+      entryId: ledgerId,
+      goalId,
+      type: 'child_contribution',
+      amountPence,
+      ownerId: childId,
+      createdAt: serverTimestamp(),
+    });
+    if (autoMatchPence > 0) {
+      batch.set(doc(db, contribPath(goalId, `${contribId}_m`)), {
+        contribId: `${contribId}_m`,
+        goalId,
+        type: 'auto_match',
+        ownerType: 'parent',
+        ownerId: actorId,
+        amountPence: autoMatchPence,
+        matchPence: autoMatchPence,
+        sourceContributionId: contribId,
+        status: 'applied',
+        createdBy: actorId,
+        createdAt: serverTimestamp(),
+      });
+      batch.set(doc(db, ledgerPath(goalId, `${ledgerId}_m`)), {
+        entryId: `${ledgerId}_m`,
+        goalId,
+        type: 'auto_match',
+        amountPence: autoMatchPence,
+        ownerId: actorId,
+        createdAt: serverTimestamp(),
+      });
+    }
+    if (notifId) {
+      batch.set(doc(db, `families/${FAMILY}/notifications/${notifId}`), {
+        familyId: FAMILY,
+        type: 'task_submitted',
+        actorId,
+        recipientIds: ['parent1', 'owner1'],
+        title: 'Goal contribution',
+        body: `${amountPence} pence contributed to Holiday`,
+        entityType: 'goal_contribution',
+        entityId: contribId,
+        actionUrl: '/goals',
+        dedupeKey: notifId,
+        metadata: {},
+        createdAt: serverTimestamp(),
+      });
+    }
+    batch.set(doc(db, idemPath(idemKey)), {
+      operationType: 'goal_contribution',
+      actorId,
+      requestHash: 'hash-1',
+      status: 'completed',
+      resultRef: contribId,
+      createdAt: serverTimestamp(),
+      expiresAt: serverTimestamp(),
+    });
+    return batch;
+  };
+
+  const seedManagedChild = async (childId: string, authUid: string, over: Record<string, any> = {}) => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, `users/${childId}`), {
+        familyId: FAMILY,
+        role: 'child',
+        displayName: 'Managed Kid',
+        isManaged: true,
+        authUid,
+        hasLogin: true,
+        loginEnabled: true,
+        requiresPasswordChange: false,
+        ...over,
+      });
+      await setDoc(doc(db, `families/${FAMILY}/wallets/${childId}`), { balance: 1000 });
+    });
+  };
+
+  it('30. active same-family regular child can commit full atomic contributeToGoal batch on family goal', async () => {
+    const db = testEnv.authenticatedContext('child1').firestore();
+    const batch = buildContributeBatch(db, { childId: 'child1' });
+    await assertSucceeds(batch.commit());
+  });
+
+  it('31. active same-family child can contribute to family goal on dirty wallet and transition active -> reached', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `families/${FAMILY}/wallets/child1`), {
+        balance: 6000,
+        lastManualTxId: 'old-manual-1',
+        lastPenaltyTxId: 'old-penalty-1',
+      });
+    });
+    const db = testEnv.authenticatedContext('child1').firestore();
+    const batch = buildContributeBatch(db, {
+      childId: 'child1',
+      amountPence: 5000,
+      oldWalletBalance: 6000,
+      oldGoalAmount: 0,
+      goalStatus: 'reached',
+    });
+    await assertSucceeds(batch.commit());
+  });
+
+  it('32. active same-family managed-child custom token can commit full atomic contributeToGoal batch on family goal', async () => {
+    await seedManagedChild('mchild1', 'auth-mchild1');
+    const db = testEnv.authenticatedContext('auth-mchild1', {
+      role: 'child',
+      managedChild: true,
+      childId: 'mchild1',
+      familyId: FAMILY,
+    }).firestore();
+    const batch = buildContributeBatch(db, { childId: 'mchild1', txId: 'mcTx1', contribId: 'mcC1', ledgerId: 'mcL1', notifId: 'mcN1' });
+    await assertSucceeds(batch.commit());
+  });
+
+  it('33. active same-family managed-child custom token can commit full atomic contributeToGoal batch with auto_match on family goal', async () => {
+    await seedManagedChild('mchild1', 'auth-mchild1');
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `families/${FAMILY}/savings_goals/goalFamMatch`), {
+        goalId: 'goalFamMatch', title: 'Matched Holiday', kind: 'family',
+        targetAmountPence: 5000, currentAmountPence: 0, currency: 'GBP',
+        status: 'active', matching: { mode: 'auto', perX: 100, matchY: 50 },
+        createdBy: 'parent1', createdAt: serverTimestamp(), version: 1,
+      });
+    });
+    const db = testEnv.authenticatedContext('auth-mchild1', {
+      role: 'child',
+      managedChild: true,
+      childId: 'mchild1',
+      familyId: FAMILY,
+    }).firestore();
+    const batch = buildContributeBatch(db, {
+      goalId: 'goalFamMatch',
+      childId: 'mchild1',
+      amountPence: 200,
+      autoMatchPence: 100,
+      txId: 'mcMatchTx1',
+      contribId: 'mcMatchC1',
+      ledgerId: 'mcMatchL1',
+      notifId: 'mcMatchN1',
+    });
+    await assertSucceeds(batch.commit());
+  });
+
+  it('34. sibling child CANNOT contribute to another child personal goal (kind: child)', async () => {
+    const db = testEnv.authenticatedContext('child2').firestore();
+    await assertFails(updateDoc(doc(db, goalPath('goal1')), { currentAmountPence: 200 }));
+    const batch = buildContributeBatch(db, { goalId: 'goal1', childId: 'child2', txId: 'sibTx1' });
+    await assertFails(batch.commit());
+  });
+
+  it('35. archived, removed, deleted, disabled-login, and requiresPasswordChange children CANNOT contribute to family goal', async () => {
+    await seedManagedChild('mcArchived', 'auth-archived', { lifecycle: 'archived' });
+    await seedManagedChild('mcRemoved', 'auth-removed', { lifecycle: 'removed' });
+    await seedManagedChild('mcDeleted', 'auth-deleted', { status: 'deleted' });
+    await seedManagedChild('mcDisabledLogin', 'auth-disabled-login', { hasLogin: true, loginEnabled: false });
+    await seedManagedChild('mcPwChange', 'auth-pwchange', { requiresPasswordChange: true });
+
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'users/regArchived'), { familyId: FAMILY, role: 'child', displayName: 'Arch', lifecycle: 'archived' });
+      await setDoc(doc(ctx.firestore(), 'users/regRemoved'), { familyId: FAMILY, role: 'child', displayName: 'Rem', lifecycle: 'removed' });
+      await setDoc(doc(ctx.firestore(), 'users/regDeleted'), { familyId: FAMILY, role: 'child', displayName: 'Del', status: 'deleted' });
+      await setDoc(doc(ctx.firestore(), 'users/regDisabledLogin'), { familyId: FAMILY, role: 'child', displayName: 'Dis', hasLogin: true, loginEnabled: false });
+    });
+
+    const cases = [
+      { uid: 'auth-archived', claims: { role: 'child', managedChild: true, childId: 'mcArchived', familyId: FAMILY } },
+      { uid: 'auth-removed', claims: { role: 'child', managedChild: true, childId: 'mcRemoved', familyId: FAMILY } },
+      { uid: 'auth-deleted', claims: { role: 'child', managedChild: true, childId: 'mcDeleted', familyId: FAMILY } },
+      { uid: 'auth-disabled-login', claims: { role: 'child', managedChild: true, childId: 'mcDisabledLogin', familyId: FAMILY } },
+      { uid: 'auth-pwchange', claims: { role: 'child', managedChild: true, childId: 'mcPwChange', familyId: FAMILY } },
+      { uid: 'regArchived', claims: undefined },
+      { uid: 'regRemoved', claims: undefined },
+      { uid: 'regDeleted', claims: undefined },
+      { uid: 'regDisabledLogin', claims: undefined },
+    ];
+
+    for (const c of cases) {
+      const db = (c.claims
+        ? testEnv.authenticatedContext(c.uid, c.claims)
+        : testEnv.authenticatedContext(c.uid)).firestore();
+      await assertFails(updateDoc(doc(db, goalPath('goalFam')), { currentAmountPence: 200 }));
+    }
+  });
+
+  it('36. cross-family member (Family B child and parent) CANNOT contribute to Family A family goal', async () => {
+    const childB = testEnv.authenticatedContext('child3').firestore();
+    await assertFails(updateDoc(doc(childB, goalPath('goalFam')), { currentAmountPence: 200 }));
+    const parentB = testEnv.authenticatedContext('parent2').firestore();
+    await assertFails(updateDoc(doc(parentB, goalPath('goalFam')), { currentAmountPence: 200 }));
+  });
+
+  it('37. child CANNOT contribute to family goal when family is deleting', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), `families/${FAMILY}`), { lifecycleState: 'deleting' });
+    });
+    const db = testEnv.authenticatedContext('child1').firestore();
+    await assertFails(updateDoc(doc(db, goalPath('goalFam')), { currentAmountPence: 200 }));
+  });
+
+  it('38. child CANNOT decrease balance, cancel/complete/delete, or edit metadata of a family goal', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), goalPath('goalFam')), { currentAmountPence: 500 });
+    });
+    const db = testEnv.authenticatedContext('child1').firestore();
+    await assertFails(updateDoc(doc(db, goalPath('goalFam')), { currentAmountPence: 100 }));
+    await assertFails(updateDoc(doc(db, goalPath('goalFam')), { currentAmountPence: 0, status: 'cancelled' }));
+    await assertFails(updateDoc(doc(db, goalPath('goalFam')), { currentAmountPence: 500, status: 'completed_purchased', completedMode: 'purchased', completedAt: serverTimestamp(), completedBy: 'child1' }));
+    await assertFails(updateDoc(doc(db, goalPath('goalFam')), { title: 'Hacked' }));
+    await assertFails(updateDoc(doc(db, goalPath('goalFam')), { targetAmountPence: 999999 }));
+    await assertFails(updateDoc(doc(db, goalPath('goalFam')), { matching: { mode: 'auto', perX: 1, matchY: 100 } }));
+    await assertFails(deleteDoc(doc(db, goalPath('goalFam'))));
+  });
+
+  it('39. child CANNOT forge or replay wallet lastGoalTxId debit without matching new goal_contribution ledger leg', async () => {
+    const db = testEnv.authenticatedContext('child1').firestore();
+    // Forged lastGoalTxId with no ledger doc.
+    await assertFails(updateDoc(doc(db, `families/${FAMILY}/wallets/child1`), { balance: 800, lastGoalTxId: 'forgedTx' }));
+    // Replaying an existing goal_contribution ledger doc.
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `families/${FAMILY}/wallet_transactions/existingGoalTx`), {
+        type: 'goal_contribution',
+        childId: 'child1',
+        goalId: 'goalFam',
+        amount: -200,
+        familyId: FAMILY,
+        sourceId: 'existingGoalTx',
+        status: 'completed',
+        timestamp: serverTimestamp(),
+        createdAt: serverTimestamp(),
+      });
+    });
+    await assertFails(updateDoc(doc(db, `families/${FAMILY}/wallets/child1`), { balance: 800, lastGoalTxId: 'existingGoalTx' }));
+    // Sibling cannot debit child1 wallet even with matching ledger doc.
+    const sibDb = testEnv.authenticatedContext('child2').firestore();
+    await assertFails(buildContributeBatch(sibDb, { childId: 'child1', actorId: 'child2', txId: 'sibWalletTx' }).commit());
   });
 });

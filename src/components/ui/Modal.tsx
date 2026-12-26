@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -113,9 +114,9 @@ export function Modal({
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
       ref={dialogRef}
       className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
@@ -160,6 +161,7 @@ export function Modal({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -1388,6 +1388,44 @@ service cloud.firestore {
     // error" on the reached->active path instead of a clean allow/deny. The
     // goal doc carries no familyId field, so family scoping is already enforced
     // by the match block (no redundant get-pair).
+    function isActiveGoalContributor(familyId) {
+      let u = get(/databases/$(database)/documents/users/$(authProfileId()));
+      return u != null
+        && u.data.get('familyId', 'null') == familyId
+        && (isManagedChildCaller()
+          ? isTrustedManagedChild()
+          : (!(u.data.get('lifecycle', 'active') in ['archived', 'removed'])
+            && !(u.data.get('status', 'active') in ['deleted', 'disabled'])
+            && u.data.get('disabled', false) != true
+            && !(u.data.get('hasLogin', false) == true && u.data.get('loginEnabled', true) == false)))
+        && familyIsActive(familyId);
+    }
+
+    function isValidChildGoalWalletTx(familyId, childId, txId, delta) {
+      let txPath = /databases/$(database)/documents/families/$(familyId)/wallet_transactions/$(txId);
+      let tx = getAfter(txPath);
+      return !exists(txPath)
+        && tx != null
+        && tx.data.type == 'goal_contribution'
+        && tx.data.childId == childId
+        && tx.data.familyId == familyId
+        && tx.data.amount == delta;
+    }
+
+    function isValidChildGoalWalletDebit(familyId, childId) {
+      let data = request.resource.data;
+      let old = resource.data;
+      let txId = data.get('lastGoalTxId', '');
+      return authProfileId() == childId
+        && data.diff(old).affectedKeys().hasOnly(['balance', 'lastGoalTxId'])
+        && data.balance is int
+        && data.balance >= 0
+        && data.balance < old.balance
+        && txId is string && txId.size() > 0
+        && isValidChildGoalWalletTx(familyId, childId, txId, data.balance - old.balance)
+        && isActiveGoalContributor(familyId);
+    }
+
     function isValidGoalChildContribution(familyId, goalId) {
       let data = request.resource.data;
       let old = resource.data;
@@ -1397,8 +1435,9 @@ service cloud.firestore {
         && data.currentAmountPence is int
         && data.currentAmountPence >= old.currentAmountPence
         && (data.status == old.status || (old.status == 'active' && data.status == 'reached'))
-        && authProfileId() == old.get('childId', 'null')
-        && data.get('familyId', old.get('familyId', 'null')) == old.get('familyId', 'null');
+        && (old.get('kind', 'child') == 'family' || authProfileId() == old.get('childId', 'null'))
+        && data.get('familyId', old.get('familyId', 'null')) == old.get('familyId', 'null')
+        && isActiveGoalContributor(familyId);
     }
 
     function isValidGoalParentUpdate(familyId, goalId) {
@@ -1653,7 +1692,7 @@ service cloud.firestore {
       // expensive in the rules expression budget); the operationType allow-list
       // uses `in` (cheap) and denies the colon-form forged doc from the
       // anti-forgery test (operationType "goalContribution" != "goal_contribution").
-      return data.operationType in ['goal_create', 'goal_contribution', 'goal_contribution_request', 'goal_parent_contribution', 'goal_withdrawal_request', 'goal_withdrawal_approve', 'goal_purchased', 'goal_returned', 'goal_cancelled', 'goal_deleted', 'goal_match_approve', 'theme_purchase']
+      return data.operationType in ['goal_create', 'goal_contribution', 'goal_contribution_request', 'goal_parent_contribution', 'goal_withdrawal_request', 'goal_withdrawal_approve', 'goal_purchased', 'goal_returned', 'goal_cancelled', 'goal_deleted', 'goal_match_proposal', 'goal_match_approve', 'theme_purchase']
         && data.status == 'completed'
         && data.createdAt == request.time
         && data.expiresAt == request.time;
@@ -2465,11 +2504,18 @@ service cloud.firestore {
           && isValidReversalWalletUpdate(familyId, childId);
         // Goals branch (lastGoalTxId): lean by design so the Goals
         // contribution/return transaction stays inside the budget.
+        // Parent/owner path covers returnGoalFunds / cancelGoal /
+        // approveGoalContribution / approveGoalWithdrawal. Child self-debit
+        // path covers direct contributeToGoal, bound to a new matching
+        // goal_contribution wallet_transactions leg in the same commit.
         allow update: if changedMarkers().hasAny(['lastGoalTxId'])
           && familyIsActive(familyId)
-          && isParentRaw(familyId)
-          && request.resource.data.balance is int
-          && request.resource.data.keys().hasOnly(['balance', 'lastGoalTxId']);
+          && (
+            (isParentRaw(familyId)
+              && request.resource.data.balance is int
+              && request.resource.data.keys().hasOnly(['balance', 'lastGoalTxId']))
+            || isValidChildGoalWalletDebit(familyId, childId)
+          );
         // Parent manual money movements (lastManualTxId): deposit / withdrawal /
         // parent-initiated transfer legs. All four share the same marker, so this
         // is the only branch that still needs a small OR.

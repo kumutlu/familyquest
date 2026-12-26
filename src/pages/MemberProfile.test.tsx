@@ -389,4 +389,44 @@ describe('MemberProfile gamification summary', () => {
     );
     expect(screen.queryByRole('link', { name: /manage wallet/i })).not.toBeInTheDocument();
   });
+
+  it('renders canonical behaviour_events using childId, reason, and createdAt (BUG-023 regression)', () => {
+    store.state = {
+      familyMembers: [{ id: 'child-1', role: 'child', displayName: 'Test Child' }],
+      currentUser: { id: 'parent-1', familyId: 'family-1', role: 'parent' },
+      childWallets: [{ id: 'child-1', balance: 0 }],
+      loading: false,
+      behaviourEvents: [
+        {
+          id: 'beh-1',
+          childId: 'child-1',
+          type: 'positive',
+          pointsDelta: 10,
+          walletDelta: 0,
+          reason: 'Helped tidy up',
+          createdAt: { toDate: () => new Date('2026-12-26T12:00:00Z') },
+        },
+        {
+          id: 'beh-other',
+          childId: 'child-2',
+          type: 'positive',
+          pointsDelta: 5,
+          walletDelta: 0,
+          reason: 'Sibling event',
+          createdAt: { toDate: () => new Date('2026-12-26T12:00:00Z') },
+        },
+      ],
+      gamificationSummaries: [],
+      dailyProgress: [],
+    };
+    render(
+      <MemoryRouter initialEntries={['/family/child-1']}>
+        <Routes><Route path="/family/:id" element={<MemberProfile />} /></Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Helped tidy up')).toBeInTheDocument();
+    expect(screen.getByText('+10')).toBeInTheDocument();
+    expect(screen.queryByText('Sibling event')).not.toBeInTheDocument();
+    expect(screen.queryByText(/noEvents/i)).not.toBeInTheDocument();
+  });
 });

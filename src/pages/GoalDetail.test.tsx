@@ -129,4 +129,14 @@ describe('Goal detail page', () => {
     fireEvent.click(screen.getByText('Cancel'));
     await waitFor(() => expect(cancelGoal).toHaveBeenCalled());
   });
+
+  it('shows Contribute button to a child on an active family goal (BUG-020)', async () => {
+    mockStore.currentUser = { id: 'child-1', familyId: 'family-1', role: 'child', displayName: 'Alice' };
+    mockStore.savingsGoals = [{
+      id: 'fam-goal', title: 'Family Bike', kind: 'family',
+      targetAmountPence: 10000, currentAmountPence: 0, status: 'active', version: 1,
+    }];
+    renderDetail('fam-goal');
+    await waitFor(() => expect(screen.getByRole('button', { name: /contribute/i })).toBeInTheDocument());
+  });
 });

@@ -21,6 +21,7 @@ import { activateStage7, readCutoverConfig } from './cutoverConfig'
 import { rollbackStage7 } from './rollback'
 import { isV4Active, withAllV4 } from '../../../../src/domain/gamification/v4/featureFlags'
 import { writeMigrationLedger } from '../../../../scripts/migrate/write-v4-ledger'
+import { migrationMarkerDocPath } from '../../../../scripts/migrate/migration-marker'
 import { verifyPreCutover, readMigrationMarker } from '../../../../scripts/verify/pre-cutover'
 import type { ProductionReplayReport, ProductionFamilyReport } from '../../../../scripts/replay/production-report'
 
@@ -66,6 +67,19 @@ describeEmulator('route resolver — real Firestore emulator', () => {
     app = initializeApp({ projectId: 'familyquest-beta-402cb' }, 'v4-route-integration')
     db = getFirestore(app)
     await writeMigrationLedger(approvedReport(521, 546), db)
+    await db.doc(migrationMarkerDocPath(FAMILY)).set({
+      schemaVersion: 4,
+      familyId: FAMILY,
+      reportHash: 'deadbeef',
+      status: 'MIGRATED',
+      migratedAt: '1970-01-01T00:00:00.000Z',
+      eventsWritten: 1,
+      statesWritten: 1,
+      walletHashBefore: 'abc',
+      walletHashAfter: 'abc',
+      walletHashOk: true,
+      idempotent: true,
+    })
   })
   afterAll(async () => {
     if (app) await deleteApp(app)

@@ -59,7 +59,7 @@ function mondayOf(dayKey: string): string {
   return addDays(dayKey, 1 - isoWeekday(dayKey))
 }
 
-function dueOnDay(task: RepositoryScheduledTask, dayKey: string): boolean {
+function dueOnDay(task: RepositoryScheduledTask, dayKey: string, timezone: string): boolean {
   const weekday = isoWeekday(dayKey)
   switch (task.type ?? 'one-time') {
     case 'daily': return true
@@ -70,7 +70,12 @@ function dueOnDay(task: RepositoryScheduledTask, dayKey: string): boolean {
     case 'one-time': {
       if (task.dueDate !== undefined) return task.dueDate === dayKey
       if (task.createdAt === undefined) return false
-      return addDays(familyDayKey(task.createdAt, 'UTC'), 1) === dayKey
+      // A freshly-created one-time task without a dueDate must be eligible on
+      // its creation day (in the family timezone) so same-day completion +
+      // parent approval awards points/XP instead of crashing the processor.
+      // Keep createdDay + 1 day eligible for legacy fixtures/next-day rollovers.
+      const createdDay = familyDayKey(task.createdAt, timezone)
+      return createdDay === dayKey || addDays(createdDay, 1) === dayKey
     }
     default: return false
   }
@@ -113,7 +118,7 @@ export function isTaskEligibleForDay(
   // for every freshly-created task (the P0 gamification-integrity bug) while
   // legacy tasks created on prior days kept awarding normally.
   if (task.createdAt !== undefined && familyDayKey(task.createdAt, timezone) > dayKey) return false
-  return dueOnDay(task, dayKey)
+  return dueOnDay(task, dayKey, timezone)
 }
 
 /** Server-derived recurrence identity; client periodKey is intentionally absent. */

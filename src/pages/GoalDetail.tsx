@@ -151,10 +151,7 @@ export function GoalDetail() {
           {/* Action buttons */}
           {canAct && (
             <div className="flex flex-wrap gap-2 pt-2">
-              {goal.kind === 'child' && goal.childId === currentUser?.id && (
-                <Button onClick={() => setShowContribute(true)}><HandCoins size={16} className="mr-1" /> {t('detail.contribute')}</Button>
-              )}
-              {isParent && goal.kind === 'family' && (
+              {((goal.kind === 'child' && goal.childId === currentUser?.id) || goal.kind === 'family') && (
                 <Button onClick={() => setShowContribute(true)}><HandCoins size={16} className="mr-1" /> {t('detail.contribute')}</Button>
               )}
               {isParent && (

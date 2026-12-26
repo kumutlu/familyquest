@@ -181,7 +181,7 @@ describe('trusted gamification orchestration (emulator)', () => {
       dirty: false, eligibilityCursor: null, eventCursor: null, pendingRecords: [], accumulatedEligibility: [], accumulatedEvents: [],
     })
     await processApprovedCompletion({ repository: repo(), now: () => APPROVED_AT.toMillis() + 1 }, { familyId: FAMILY, completionId: 'completion-1' })
-    expect((await db().doc(`families/${FAMILY}/gamification_summaries/${CHILD}`).get()).data()).toMatchObject({ rebuildRequired: true, projectionStatus: 'rebuilding' })
+    expect((await db().doc(`families/${FAMILY}/gamification_summaries/${CHILD}`).get()).data()).toMatchObject({ rebuildRequired: true, projectionStatus: 'rebuild_required' })
     expect((await db().doc(`families/${FAMILY}/gamification_checkpoints/${CHILD}`).get()).data()!.dirty).toBe(true)
   })
 
@@ -222,13 +222,15 @@ describe('trusted gamification orchestration (emulator)', () => {
     expect((await db().doc(`users/${CHILD}`).get()).data()!.rewardPoints).toBe(35)
   })
 
-  it('creates and verifies immutable eligibility content, excluding a task created today and zero rewards', async () => {
+  it('creates and verifies immutable eligibility content, including same-day eligible tasks and excluding zero rewards', async () => {
     await db().doc(`families/${FAMILY}/tasks/zero`).set({ assigneeId: CHILD, pointsReward: 0, requiresApproval: true, type: 'daily', isActive: true, createdAt: CUTOVER })
     await db().doc(`families/${FAMILY}/tasks/today`).set({ assigneeId: CHILD, pointsReward: 99, requiresApproval: true, type: 'daily', isActive: true, createdAt: COMPLETED_AT })
     await processApprovedCompletion({ repository: repo(), now: () => APPROVED_AT.toMillis() + 1 }, { familyId: FAMILY, completionId: 'completion-1' })
     const ref = db().doc(`families/${FAMILY}/daily_eligibility/${CHILD}:${DAY}`)
     const original = (await ref.get()).data()!
-    expect(original.taskWeights).toEqual({ 'task-1': 20 })
+    // Per commit c9312bd, tasks created on the same family-local day are eligible
+    // while zero-reward tasks remain excluded from the denominator.
+    expect(original.taskWeights).toEqual({ 'task-1': 20, today: 99 })
     await db().doc(`families/${FAMILY}/tasks/task-1`).update({ pointsReward: 999 })
     await expect(processApprovedCompletion({ repository: repo(), now: () => APPROVED_AT.toMillis() + 2 }, { familyId: FAMILY, completionId: 'completion-1' })).resolves.toMatchObject({ status: 'duplicate' })
     expect((await ref.get()).data()).toEqual(original)
@@ -237,6 +239,11 @@ describe('trusted gamification orchestration (emulator)', () => {
   it('rebuilds in bounded pages, resumes checkpoints, and restarts a dirty generation', async () => {
     await processApprovedCompletion({ repository: repo(), now: () => APPROVED_AT.toMillis() + 1 }, { familyId: FAMILY, completionId: 'completion-1' })
     const repository = repo()
+    // When summary is already ready and clean, repairGamificationPage is a no-op ('current').
+    const noop = await repairGamificationPage({ repository, now: () => APPROVED_AT.toMillis() + 99 }, { familyId: FAMILY, childId: CHILD })
+    expect(noop).toEqual({ status: 'current', recordsRead: 0 })
+    // Mark summary dirty to exercise the full bounded-page rebuild & publish cycle.
+    await db().doc(`families/${FAMILY}/gamification_summaries/${CHILD}`).update({ rebuildRequired: true, projectionStatus: 'rebuild_required' })
     const first = await repairGamificationPage({ repository, now: () => APPROVED_AT.toMillis() + 100 }, { familyId: FAMILY, childId: CHILD })
     expect(first.recordsRead).toBeLessThanOrEqual(250)
     let result = first

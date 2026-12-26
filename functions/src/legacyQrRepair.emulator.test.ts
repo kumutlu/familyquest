@@ -20,7 +20,22 @@ describe.skipIf(!enabled)('real Auth + Firestore legacy QR lifecycle', () => {
     await db.doc(`families/${familyId}`).set({ inviteCode: familyCode });
     await db.doc(`families/${familyId}/child_qr_join_requests/${requestId}`).set({ status: 'pending', intent: 'new_child_join', requesterDisplayName: 'Alex' });
     const { selectedManagedChildId: childId } = await approveChildQrJoinRequestImpl({ familyId, requestId }, { auth: { uid: parent } } as any, { db, auth });
-    const ctx = { db, auth, rateLimiter: () => true };
+    const ctx = {
+      db,
+      auth,
+      rateLimiter: () => true,
+      verifyPassword: async (email: string, password: string) => {
+        const res = await fetch(
+          `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=emulator`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password, returnSecureToken: true }),
+          },
+        );
+        return res.status === 200;
+      },
+    };
     const ref = db.doc(`users/${childId}`);
     const profileBefore = (await ref.get()).data()!;
     const authUid = profileBefore.authUid;

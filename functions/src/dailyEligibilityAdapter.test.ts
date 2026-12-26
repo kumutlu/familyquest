@@ -42,6 +42,21 @@ describe('dailyEligibilityAdapter', () => {
     expect(isTaskEligibleForDay(today, 'child-1', '2026-07-22', 'Europe/London')).toBe(false)
   })
 
+  it('makes a one-time task without dueDate eligible on creation day and next day in family timezone (BUG-019)', () => {
+    // 23:30 UTC on Jul 22 is 00:30 BST on Jul 23 in Europe/London.
+    const lateUtc = task({ type: 'one-time', createdAt: Date.parse('2026-07-22T23:30:00Z') })
+    expect(isTaskEligibleForDay(lateUtc, 'child-1', '2026-07-23', 'Europe/London')).toBe(true)
+    expect(isTaskEligibleForDay(lateUtc, 'child-1', '2026-07-24', 'Europe/London')).toBe(true)
+    expect(isTaskEligibleForDay(lateUtc, 'child-1', '2026-07-22', 'Europe/London')).toBe(false)
+    expect(isTaskEligibleForDay(lateUtc, 'child-1', '2026-07-25', 'Europe/London')).toBe(false)
+
+    const sameDay = task({ type: 'one-time', createdAt: Date.parse('2026-07-23T09:00:00Z') })
+    expect(isTaskEligibleForDay(sameDay, 'child-1', DAY, 'Europe/London')).toBe(true)
+    expect(isTaskEligibleForDay(sameDay, 'child-1', '2026-07-24', 'Europe/London')).toBe(true)
+    expect(isTaskEligibleForDay(sameDay, 'child-1', '2026-07-22', 'Europe/London')).toBe(false)
+    expect(isTaskEligibleForDay(sameDay, 'child-1', '2026-07-25', 'Europe/London')).toBe(false)
+  })
+
   it.each([
     ['weekdays', '2026-07-24', true], ['weekdays', '2026-07-25', false],
     ['weekends', '2026-07-25', true], ['weekends', '2026-07-24', false],

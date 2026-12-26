@@ -2,11 +2,10 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
-import { CurrencyDisplay } from '../ui/CurrencyDisplay';
 import { useStore } from '../../store/useStore';
 import { createMatchProposal } from '../../lib/api';
 import { normalizeGoalDoc, type Goal, type ContributionLeg } from '../../lib/goalContracts';
-import { currencySymbolFromCode, resolveFamilyCurrencyCode } from '../../i18n/format';
+import { formatPence, currencySymbolFromCode, resolveFamilyCurrencyCode } from '../../i18n/format';
 
 /**
  * Parent match proposal flow: proposes a manual match for a specific child
@@ -23,7 +22,8 @@ export function MatchProposalModal({ goal, contributions, isOpen, onClose, onDon
   const { currentUser, familyData, familyMembers } = useStore();
   const { t } = useTranslation('goals');
   const g: Goal = normalizeGoalDoc(goal);
-  const currencySymbol = currencySymbolFromCode(resolveFamilyCurrencyCode(familyData));
+  const currencyCode = resolveFamilyCurrencyCode(familyData);
+  const currencySymbol = currencySymbolFromCode(currencyCode);
 
   const childContribs = contributions.filter(
     c => c.type === 'child_contribution' && (!c.status || c.status === 'applied'),
@@ -96,7 +96,7 @@ export function MatchProposalModal({ goal, contributions, isOpen, onClose, onDon
               const child = familyMembers.find(m => m.id === c.ownerId);
               return (
                 <option key={c.contribId} value={c.contribId}>
-                  {child?.displayName ?? t('matchProposal.childLabel')} · <CurrencyDisplay amountPence={c.amountPence} forceColor={false} />
+                  {child?.displayName ?? t('matchProposal.childLabel')} · {formatPence(c.amountPence, currencyCode)}
                 </option>
               );
             })}

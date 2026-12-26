@@ -71,7 +71,7 @@ export function MemberProfile() {
       ? Math.round((view.xpProgressInLevel / (view.xpProgressInLevel + view.xpToNextLevel)) * 100)
       : 0;
 
-  const userEvents = behaviourEvents.filter(e => e.userId === id).slice(0, 10);
+  const userEvents = behaviourEvents.filter(e => (e.childId ?? e.userId) === id).slice(0, 10);
   const wallet = childWallets?.find((candidate: any) => candidate.id === member.id);
   const canManageWallet = member.role === 'child' && isParentRole(currentUser?.role ?? '');
 
@@ -213,9 +213,13 @@ export function MemberProfile() {
               <Card key={event.id}>
                 <CardContent className="p-4 flex items-center justify-between">
                   <div>
-                    <h4 className="font-semibold text-gray-900">{event.title}</h4>
+                    <h4 className="font-semibold text-gray-900">{event.reason || event.title}</h4>
                     <p className="text-xs text-gray-500 mt-1">
-                      {event.timestamp?.toDate ? formatDate(event.timestamp.toDate()) : ''}
+                      {event.createdAt?.toDate
+                        ? formatDate(event.createdAt.toDate())
+                        : event.timestamp?.toDate
+                          ? formatDate(event.timestamp.toDate())
+                          : ''}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
