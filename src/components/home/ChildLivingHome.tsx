@@ -12,7 +12,7 @@ import {
   Flame,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { adaptGamificationSummary } from '../../lib/gamificationAdapters';
+import { useGamification } from '../../services/gamification';
 import { formatMoney } from '../../lib/walletPresentation';
 import { TactileCard } from '../queki/TactileCard';
 import { TactileButton } from '../queki/TactileButton';
@@ -92,8 +92,6 @@ export function ChildLivingHome() {
     tasks,
     taskCompletions,
     rewards,
-    myGamificationSummary,
-    myDailyProgress,
     myWallet,
     bootstrapStatus,
     retryFeature,
@@ -102,10 +100,7 @@ export function ChildLivingHome() {
     familyTimezone,
   } = store;
 
-  const gamification = useMemo(
-    () => adaptGamificationSummary(myGamificationSummary, myDailyProgress, currentUser),
-    [myGamificationSummary, myDailyProgress, currentUser],
-  );
+  const gamification = useGamification(currentUser?.id);
 
   // Resources are considered loading only when the host has not yet
   // produced an authoritative state. The composition suppresses the
@@ -331,13 +326,13 @@ export function ChildLivingHome() {
   // NOT a giant disconnected Home card.
   const rewardProximityItem = useMemo(() => {
     if (!Array.isArray(rewards) || rewards.length === 0) return null;
-    const pts = Number(currentUser?.rewardPoints ?? 0);
+    const pts = gamification.pointsBalance;
     const eligible = rewards
       .filter((r: any) => Number(r?.pointsCost ?? 0) > 0 && Number(r?.pointsCost ?? 0) <= pts)
       .sort((a: any, b: any) => Number(a?.pointsCost ?? 0) - Number(b?.pointsCost ?? 0));
     if (eligible.length === 0) return null;
     return eligible[0];
-  }, [rewards, currentUser?.rewardPoints]);
+  }, [rewards, gamification.pointsBalance]);
 
   const coreResourcesFailed =
     bootstrapStatus &&
@@ -420,7 +415,7 @@ export function ChildLivingHome() {
                   ) : null}
                   {gamification.isAvailable && gamification.currentStreak > 0 ? (
                     <span
-                      className="inline-flex items-center gap-1 rounded-full bg-streak-500/95 px-2.5 py-0.5 text-meta font-extrabold text-white"
+                      className="inline-flex items-center gap-1 rounded-full bg-streak-700 px-2.5 py-0.5 text-meta font-extrabold text-white"
                       data-testid="child-streak-chip"
                       aria-label={t('child.streakAria', {
                         days: gamification.currentStreak,
@@ -470,18 +465,18 @@ export function ChildLivingHome() {
                   className="inline-flex items-center gap-1.5"
                   data-testid="child-points-chip"
                   aria-label={t('child.pointsAria', {
-                    count: currentUser?.rewardPoints ?? 0,
-                    defaultValue: `${currentUser?.rewardPoints ?? 0} points`,
+                    count: gamification.pointsBalance,
+                    defaultValue: `${gamification.pointsBalance} points`,
                   })}
                 >
                   <span
                     aria-hidden="true"
-                    className="flex h-7 w-7 items-center justify-center rounded-lg bg-xp-500 text-white"
+                    className="flex h-7 w-7 items-center justify-center rounded-lg bg-xp-700 text-white"
                   >
                     <Star size={14} className="fill-current" />
                   </span>
                   <span className="font-balance tabular-nums">
-                    {(currentUser?.rewardPoints ?? 0).toLocaleString()}
+                    {gamification.pointsBalance.toLocaleString()}
                   </span>
                   <span className="text-meta font-bold uppercase tracking-wide qk-text-secondary">
                     {t('child.ptsLabel', { defaultValue: 'pts' })}
@@ -495,11 +490,11 @@ export function ChildLivingHome() {
                     aria-label={t('child.openWallet', {
                       balance: formatMoney(Number(myWallet?.balance ?? 0)),
                     })}
-                    className="inline-flex items-center gap-2 rounded-full bg-mint-500 py-1 pl-1.5 pr-3 text-white hover:bg-mint-600 active:bg-mint-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-mint-300"
+                    className="inline-flex items-center gap-2 rounded-full bg-mint-700 py-1 pl-1.5 pr-3 text-white hover:bg-mint-800 active:bg-mint-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-mint-300"
                   >
                     <span
                       aria-hidden="true"
-                      className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-mint-600"
+                      className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-mint-700"
                     >
                       <WalletIcon size={13} />
                     </span>
@@ -536,10 +531,6 @@ export function ChildLivingHome() {
           <MascotBridge
             presentation={mascotPresentation.presentation}
             message={mascotPresentation.message}
-            greeting={t('child.mascot.greetingPrefix', {
-              name: currentUser?.displayName ?? '',
-              defaultValue: 'Hi',
-            })}
           />
 
           {/* 3. TODAY › Today's Adventure                                    */}

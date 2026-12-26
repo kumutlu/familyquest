@@ -22,6 +22,7 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store/useStore';
+import { useGamification } from '../services/gamification';
 import { purchaseShopTheme, type ShopThemeCatalogRow } from '../lib/api';
 import { classifyThemePurchaseFailure, type ThemePurchaseFailure } from '../lib/transactionErrors';
 import {
@@ -179,9 +180,9 @@ export function useThemeShop(): UseThemeShopResult {
 
   const familyId: string = familyData?.id ?? currentUser?.familyId ?? '';
   const childId: string = currentUser?.id ?? currentUser?.uid ?? '';
-  // The child's own spendable balance. Authoritative value only — the shop
-  // never derives points for itself, it mirrors the profile the rules read.
-  const points: number = typeof currentUser?.rewardPoints === 'number' ? currentUser.rewardPoints : 0;
+  // The child's own spendable balance via the approved single reader.
+  const gamification = useGamification(childId);
+  const points: number = gamification.pointsBalance;
 
   const shoppingDisabled = useMemo(() => {
     const engagement = familyData?.engagementPreferences as Record<string, unknown> | undefined;

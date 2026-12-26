@@ -77,7 +77,7 @@ export function RewardCard({ reward, onOpen }: RewardCardProps) {
             reward.availability === 'out_of_stock'
               ? 'qk-bg-inset qk-text-secondary'
               : reward.affordable
-                ? 'bg-xp-500 text-white dark:bg-xp-600 dark:text-white shadow-sm'
+                ? 'bg-xp-700 text-white dark:bg-xp-700 dark:text-white shadow-sm'
                 : 'bg-xp-50 text-xp-700 border border-xp-200/70 dark:bg-xp-100 dark:text-xp-300 dark:border-xp-500/30',
           )}
         >

@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  limit,
   orderBy,
   query,
   where,
@@ -287,7 +288,7 @@ export function createBootstrapQueryPlan(
       resource: 'feed',
       key: 'feed',
       kind: 'query',
-      target: query(collection(db, `${familyPath}/feed`), orderBy('timestamp', 'desc')),
+      target: query(collection(db, `${familyPath}/feed`), orderBy('timestamp', 'desc'), limit(100)),
     },
     { resource: 'behaviourEvents', key: 'behaviourEvents', kind: 'query', target: collection(db, `${familyPath}/behaviour_events`) },
     { resource: 'challenges', key: 'challenges', kind: 'query', target: query(collection(db, `${familyPath}/challenges`), orderBy('createdAt', 'desc')) },

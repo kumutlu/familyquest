@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { readOptionalStreak } from '../services/gamification';
 import { useDailyEngagement } from './useDailyEngagement';
 import type { TaskSummary } from '../domain/engagement/resolver';
 import type { SurgeEligibilityDefinition, SurgeWindow } from '../domain/surge/types';
@@ -101,7 +102,7 @@ function deriveMemoKey(input: UseChildAdventureInput): string {
     surgeKey,
     taskKey,
     input.surgeHoursEnabled ? '1' : '0',
-    input.currentStreak ?? '',
+    readOptionalStreak(input) ?? '',
     input.questsRemaining ?? '',
     input.questsCompletedToday ?? '',
     input.activeEventId ?? '',
@@ -146,7 +147,7 @@ export function useChildAdventure(input: UseChildAdventureInput): ChildAdventure
     availableTasks: input.availableTasks,
     familyPreferences: { surgeHours: input.surgeHoursEnabled },
     activeEvent: input.activeEventId ? { id: input.activeEventId } as any : null,
-    currentStreak: input.currentStreak,
+    currentStreak: readOptionalStreak(input),
     questsRemaining: input.questsRemaining,
     questsCompletedToday: input.questsCompletedToday,
   });

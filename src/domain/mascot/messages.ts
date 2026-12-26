@@ -132,7 +132,7 @@ const buildCatalog = (): MascotMessageCatalog => {
 
     // ---- Time of day --------------------------------------------------------
     'mascot.time.morning': [
-      "Morning, {{displayName}}. Coffee's on me. Sort of.",
+      "Good morning, {{displayName}}! Ready for a fun start?",
       "Hi {{displayName}} — gentle start today.",
       "Good morning, {{displayName}}. Let's see what's up.",
     ],
@@ -191,7 +191,7 @@ const buildCatalog = (): MascotMessageCatalog => {
     ],
 
     'mascot.time.morning': [
-      "Günaydın {{displayName}}. Kahve benden — bir şekilde.",
+      "Günaydın {{displayName}}! Güzel bir başlangıca hazır mısın?",
       "Selam {{displayName}} — bugün yumuşak başla.",
       "Günaydın {{displayName}}. Bakalım neler var.",
     ],

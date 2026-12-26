@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Flame } from 'lucide-react';
 import { useStore } from '../../store/useStore';
+import { useGamification } from '../../services/gamification';
 import { completeTask } from '../../lib/api';
 import { useRecurrenceClock } from '../../lib/useRecurrenceClock';
 import {
@@ -88,7 +89,8 @@ export function QuestBoard() {
     [tasks, taskCompletions, now, isChild, currentUser?.id],
   );
 
-  const streakDays = Number(currentUser?.currentStreak ?? 0);
+  const gamification = useGamification(currentUser?.id);
+  const streakDays = gamification.currentStreak;
 
   // ---------------------------------------------------------------------
   // Approved-moment detection: fires ONCE per pending → approved transition

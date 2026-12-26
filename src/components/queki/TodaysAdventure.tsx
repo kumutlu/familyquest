@@ -228,7 +228,7 @@ function MysteryReadyCard({
     >
       <span
         aria-hidden="true"
-        className="flex h-10 w-10 items-center justify-center rounded-xl bg-xp-500 text-white shadow"
+        className="flex h-10 w-10 items-center justify-center rounded-xl bg-xp-700 text-white shadow"
       >
         <Gift size={18} />
       </span>
@@ -242,7 +242,7 @@ function MysteryReadyCard({
       </div>
       <span
         aria-hidden="true"
-        className="rounded-full bg-xp-500 px-3 py-1 text-meta font-bold uppercase tracking-wide text-white shadow"
+        className="rounded-full bg-xp-700 px-3 py-1 text-meta font-bold uppercase tracking-wide text-white shadow"
       >
         {t('child.adventure.mystery.readyAction')}
       </span>

@@ -567,13 +567,8 @@ export function FamilySettings({ onSectionChange }: FamilySettingsProps) {
 
       {/* Family Section */}
       {activeSection === 'family' && (
-        <div className="space-y-6">
-          <Section
-            id="family-settings-family-section"
-            icon={Users}
-            title={t('familySettings.family')}
-            description={t('familySettings.familyDesc')}
-          >
+        <div className="space-y-6" id="family-settings-family-section">
+          <div>
             <Card>
               <CardContent className="p-6 divide-y divide-gray-100">
                 {/* Family Name Row */}
@@ -719,7 +714,7 @@ export function FamilySettings({ onSectionChange }: FamilySettingsProps) {
                 </div>
               </CardContent>
             </Card>
-          </Section>
+          </div>
         </div>
       )}
 

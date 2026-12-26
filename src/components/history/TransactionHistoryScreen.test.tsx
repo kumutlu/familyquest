@@ -489,4 +489,49 @@ describe('TransactionHistoryScreen interactions', () => {
     fireEvent.click(screen.getByRole('button', { name: /sent from Alex to Sam.*-.*4\.00/ }));
     expect(screen.getByText('history-action:transfer_request:transfer-1')).toBeInTheDocument();
   });
+
+  it('paginates large histories 40 -> 80 -> 95 with zero duplicate rows and resets on search', () => {
+    const baseMs = Date.UTC(2026, 5, 1, 12, 0, 0);
+    store.state.walletTransactions = Array.from({ length: 95 }, (_, idx) => ({
+      id: `tx-page-${String(idx).padStart(3, '0')}`,
+      type: idx % 2 === 0 ? 'deposit' : 'withdrawal',
+      amountPence: idx % 2 === 0 ? 100 + idx : -(100 + idx),
+      status: 'completed',
+      childId: 'child-1',
+      description: `Entry #${String(idx).padStart(3, '0')}`,
+      createdAt: { toMillis: () => baseMs - idx * 60_000 },
+    }));
+
+    render(<TransactionHistoryScreen />);
+
+    const getVisibleDescriptions = () => {
+      const list = screen.getByTestId('history-list');
+      return within(list).getAllByRole('button').map(btn => btn.textContent ?? '');
+    };
+
+    expect(screen.getByTestId('history-count-summary')).toHaveTextContent('40 / 95');
+    const page1 = getVisibleDescriptions();
+    expect(page1).toHaveLength(40);
+    expect(new Set(page1).size).toBe(40);
+    expect(page1[0]).toContain('Entry #000');
+
+    fireEvent.click(screen.getByTestId('history-load-more'));
+    expect(screen.getByTestId('history-count-summary')).toHaveTextContent('80 / 95');
+    const page2 = getVisibleDescriptions();
+    expect(page2).toHaveLength(80);
+    expect(new Set(page2).size).toBe(80);
+    expect(page2[79]).toContain('Entry #079');
+
+    fireEvent.click(screen.getByTestId('history-load-more'));
+    expect(screen.queryByTestId('history-load-more')).not.toBeInTheDocument();
+    const page3 = getVisibleDescriptions();
+    expect(page3).toHaveLength(95);
+    expect(new Set(page3).size).toBe(95);
+    expect(page3[94]).toContain('Entry #094');
+
+    // Toggling a filter resets pagination back to the initial 40-item window
+    fireEvent.click(screen.getByRole('button', { name: 'Income' }));
+    expect(screen.getByTestId('history-count-summary')).toHaveTextContent('40 / 48');
+    expect(getVisibleDescriptions()).toHaveLength(40);
+  });
 });

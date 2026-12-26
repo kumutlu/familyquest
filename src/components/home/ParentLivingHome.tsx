@@ -6,6 +6,7 @@ import { useStore } from '../../store/useStore';
 import { ApprovalCenter } from '../parent/ApprovalCenter';
 import { selectParentPriorities, type ParentPriority } from '../../lib/home/priorities';
 import { findMemberSummary, resolveGamificationView } from '../../lib/gamificationAdapters';
+import { useGamification } from '../../services/gamification';
 import { getFocusModeState } from '../../lib/focusMode';
 import { FocusModeDashboard } from '../parent/dashboard/FocusModeDashboard';
 import { MoneyPrivacyToggle } from '../privacy/MoneyPrivacyToggle';
@@ -380,6 +381,7 @@ export function ParentLivingHome() {
 function SingleChildOverview({ child }: { child: any }) {
   const { t } = useTranslation('home');
   const navigate = useNavigate();
+  const gamification = useGamification(child.id);
   return (
     <TactileCard
       onPress={() => navigate(`/family/${child.id}`)}
@@ -390,7 +392,7 @@ function SingleChildOverview({ child }: { child: any }) {
       <div className="min-w-0 flex-1">
         <p className="text-card-title qk-text-primary">{child.displayName}</p>
         <p className="mt-0.5 text-meta qk-text-secondary">
-          {t('parent.childSubtitle', { level: child.level ?? 1, points: child.rewardPoints ?? 0 })}
+          {t('parent.childSubtitle', { level: child.level ?? gamification.level, points: gamification.pointsBalance })}
         </p>
       </div>
       <BalanceChip balancePence={Number(child.walletBalancePence ?? 0)} />

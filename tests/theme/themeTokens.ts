@@ -87,14 +87,14 @@ function parseColorVars(block: string): Map<string, string> {
  */
 function parseDarkUtilityRules(css: string): Map<string, string> {
   const out = new Map<string, string>();
-  const re = /((?:\.dark\s+\.[A-Za-z0-9\\/_.-]+\s*,?\s*)+)\{([^}]*)\}/g;
+  const re = /((?:\.dark\s+\.[A-Za-z0-9\\/_.:-]+\s*,?\s*)+)\{([^}]*)\}/g;
   let match: RegExpExecArray | null;
   while ((match = re.exec(css))) {
     const declarations = match[2];
     const colour = /(?:^|[\s;])(?:background-)?color:\s*([^;]+);?/.exec(declarations)?.[1]?.trim();
     if (!colour) continue;
     for (const selector of match[1].split(',')) {
-      const cls = /\.dark\s+\.([A-Za-z0-9\\/_.-]+)/.exec(selector)?.[1];
+      const cls = /\.dark\s+\.([A-Za-z0-9\\/_.:-]+)/.exec(selector)?.[1];
       if (cls) out.set(cls.replace(/\\/g, ''), colour);
     }
   }

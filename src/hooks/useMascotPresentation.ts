@@ -20,6 +20,7 @@
  */
 
 import { useMemo } from 'react';
+import { readOptionalStreak } from '../services/gamification';
 import { useTranslation } from 'react-i18next';
 import {
   listMascotMessages,
@@ -149,7 +150,7 @@ export function useMascotPresentationFor(
     input.child?.displayName ?? '',
     input.child?.isFirstMeeting ? '1' : '0',
     input.activity?.lastActiveAt ?? '',
-    input.activity?.currentStreak ?? '',
+    readOptionalStreak(input.activity) ?? '',
     input.activity?.questsRemaining ?? '',
     input.activity?.questsCompletedToday ?? '',
     input.activity?.allQuestsCompleted ? '1' : '0',
@@ -167,7 +168,7 @@ export function useMascotPresentationFor(
     });
     const variables: MascotMessageVariables = {
       displayName: input.child?.displayName,
-      streak: input.activity?.currentStreak,
+      streak: readOptionalStreak(input.activity),
       questsRemaining: input.activity?.questsRemaining,
     };
     return buildResult(presentation, i18n.language, variables);

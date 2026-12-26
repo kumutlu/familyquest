@@ -29,6 +29,7 @@
   --color-xp-500: #f59e0b;
   --color-xp-600: #d97706;
   --color-xp-700: #b45309;
+  --color-xp-800: #92400e;
 
   /* ---- Wallet: mint (real money) ----------------------------------------- */
   --color-mint-50: #ecfdf5;
@@ -39,6 +40,7 @@
   --color-mint-500: #10b981;
   --color-mint-600: #059669;
   --color-mint-700: #047857;
+  --color-mint-800: #065f46;
   --color-mint-900: #064e3b;
 
   /* ---- Danger / Error / Reject: coral ------------------------------------- */
@@ -61,6 +63,7 @@
   --color-streak-500: #f97316;
   --color-streak-600: #ea580c;
   --color-streak-700: #c2410c;
+  --color-streak-800: #9a3412;
 
   /* ---- Family: blue -------------------------------------------------------- */
   --color-family-50: #eff6ff;

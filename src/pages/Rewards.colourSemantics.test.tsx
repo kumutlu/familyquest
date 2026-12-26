@@ -44,7 +44,7 @@ describe('Rewards colour semantics — Wave 4.2', () => {
     const costPill = screen.getByText(/50/);
     expect(costPill.className).not.toContain('coral');
     expect(costPill.className).not.toContain('red');
-    expect(costPill.className).toContain('bg-xp-500');
+    expect(costPill.className).toContain('bg-xp-700');
   });
 
   it('3. unaffordable reward card uses soft gold/neutral cost pill and is not styled as error', () => {

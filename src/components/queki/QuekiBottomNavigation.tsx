@@ -34,7 +34,7 @@ export function QuekiBottomNavigation({ role, onActionPress }: QuekiBottomNaviga
         data-testid={item.testId}
         aria-current={isActive ? 'page' : undefined}
         className={cn(
-          'flex min-w-16 flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 transition-colors duration-[var(--animate-duration-tap)] ease-tap',
+          'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 transition-colors duration-[var(--animate-duration-tap)] ease-tap sm:min-w-16 sm:flex-none sm:px-0',
           'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
           isActive ? 'text-primary-600 dark:text-primary-300' : 'qk-text-secondary hover:text-primary-500',
         )}
@@ -45,14 +45,14 @@ export function QuekiBottomNavigation({ role, onActionPress }: QuekiBottomNaviga
           // selected tab's chip. The chip's default Queki wash stays the
           // baseline for the classic theme and for every parent surface.
           className={cn(
-            'flex h-8 w-12 items-center justify-center rounded-full transition-colors',
+            'flex h-8 w-11 items-center justify-center rounded-full transition-colors sm:w-12',
             'qk-nav-active-chip',
             isActive && 'bg-primary-50 dark:bg-primary-100',
           )}
         >
           <IconComp size={22} strokeWidth={isActive ? 2.6 : 2} />
         </span>
-        <span className={cn('text-[11px]', isActive ? 'font-bold' : 'font-medium')}>
+        <span className={cn('max-w-full truncate text-[11px]', isActive ? 'font-bold' : 'font-medium')}>
           {t(item.labelKey)}
         </span>
       </Link>
@@ -76,9 +76,9 @@ export function QuekiBottomNavigation({ role, onActionPress }: QuekiBottomNaviga
         className="border-t qk-border-subtle qk-bg-card"
         style={{ boxShadow: '0 -8px 24px -16px rgba(23,21,31,0.25)' }}
       >
-        <div className="mx-auto flex max-w-lg items-end justify-around px-2">
+        <div className="mx-auto flex max-w-lg items-end justify-around px-1 sm:px-2">
           {left.map(renderItem)}
-          <div className="flex w-20 justify-center">
+          <div className="flex w-[68px] shrink-0 justify-center sm:w-20">
             <RoleAwareActionButton role={role} onPress={onActionPress} />
           </div>
           {right.map(renderItem)}

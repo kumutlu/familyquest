@@ -97,10 +97,17 @@ function App() {
   const [searchTick, setSearchTick] = useState(0);
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const bump = () => setSearchTick(t => t + 1);
+    let lastSearch = window.location.search;
+    const bump = () => {
+      if (window.location.search === lastSearch) return;
+      lastSearch = window.location.search;
+      setSearchTick(t => t + 1);
+    };
     window.addEventListener('popstate', bump);
-    // Patch history.pushState / replaceState so SPA navigations that don't
-    // dispatch popstate also re-render this component.
+    // Patch history.pushState / replaceState so SPA navigations that change
+    // the query string without dispatching popstate still re-render App.
+    // Ignoring pathname-only navigations prevents unnecessary root re-renders
+    // inside React Router commits.
     const originalPush = window.history.pushState;
     const originalReplace = window.history.replaceState;
     const wrap =

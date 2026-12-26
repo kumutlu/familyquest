@@ -112,7 +112,7 @@ export function XpPop({
         'animate-[xp-pop-enter_var(--animate-duration-celebration,700ms)_var(--ease-celebrate,cubic-bezier(0.34,1.56,0.64,1))]',
         isReverse
           ? 'bg-coral-50 text-coral-700 ring-1 ring-coral-200'
-          : 'bg-xp-500 text-white ring-1 ring-xp-600',
+          : 'bg-xp-700 text-white ring-1 ring-xp-800',
         className,
       )}
       aria-label={label}

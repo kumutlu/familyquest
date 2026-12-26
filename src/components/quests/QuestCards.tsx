@@ -215,7 +215,7 @@ export function PendingQuestCard({
     >
       <span
         aria-hidden="true"
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-streak-500 text-white"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-streak-700 text-white"
       >
         <Send size={18} />
       </span>

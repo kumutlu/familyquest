@@ -46,7 +46,7 @@ export function RoleAwareActionButton({ role, onPress }: RoleAwareActionButtonPr
         playCue('tap');
         onPress();
       }}
-      className="relative -mt-7 flex h-16 w-16 items-center justify-center rounded-full text-white sm:h-14 sm:w-14 sm:-mt-6"
+      className="relative -mt-6 flex h-14 w-14 items-center justify-center rounded-full text-white min-[380px]:-mt-7 min-[380px]:h-16 min-[380px]:w-16 sm:h-14 sm:w-14 sm:-mt-6"
       style={{
         background: 'linear-gradient(135deg, var(--color-primary-500), var(--color-primary-700))',
         boxShadow:

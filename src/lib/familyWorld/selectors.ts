@@ -14,6 +14,7 @@ import type {
   ContributionItem,
 } from './types';
 import { isChildRole, isParentRole, isOwnerRole, isActiveMember } from '../roles';
+import { readMemberLifetimeXp, readSummaryXpTotal } from '../../services/gamification';
 
 export function selectMemberSummaries(
   familyMembers: FamilyMemberEntity[],
@@ -40,7 +41,7 @@ export function selectMemberSummaries(
     const summary = summaryMap.get(member.id);
 
     const level = summary?.level ?? member.level ?? 1;
-    const xp = summary?.xpTotal ?? (member as any)['lifetimeXP'] ?? 0;
+    const xp = readSummaryXpTotal(summary) ?? readMemberLifetimeXp(member as { lifetimeXP?: unknown });
     const streakDays = member.streak?.current ?? 0;
     const pointsBalance = summary?.pointsBalance ?? (member as any)['rewardPoints'] ?? 0;
 
@@ -125,7 +126,7 @@ export function selectActiveFamilyQuest(
   );
 
   const xpByChild = new Map(
-    (gamificationSummaries || []).map((s) => [s.id, s.xpTotal ?? 0])
+    (gamificationSummaries || []).map((s) => [s.id, readSummaryXpTotal(s) ?? 0])
   );
 
   const totalFamilyXP = eligibleChildren.reduce((acc, child) => {

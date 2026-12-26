@@ -125,7 +125,7 @@ export function BalanceChip({ balancePence, symbol = '£', className }: BalanceC
       )}
       aria-label={`Wallet balance ${formatted}`}
     >
-      <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full bg-mint-500 text-white">
+      <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full bg-mint-700 text-white">
         <Wallet size={13} />
       </span>
       <span className="font-balance text-base tabular-nums font-extrabold text-mint-700">{formatted}</span>

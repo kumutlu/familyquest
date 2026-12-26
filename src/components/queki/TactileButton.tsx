@@ -64,7 +64,7 @@ export function TactileButton({
     danger:
       'bg-danger-500 text-white shadow-[0_4px_0_0_var(--color-danger-600)] hover:bg-danger-600 active:translate-y-[3px] active:shadow-[0_1px_0_0_var(--color-danger-600)]',
     xp: 'bg-xp-400 text-xp-700 shadow-[0_4px_0_0_var(--color-xp-600)] hover:bg-xp-300 active:translate-y-[3px] active:shadow-[0_1px_0_0_var(--color-xp-600)]',
-    mint: 'bg-mint-500 text-white shadow-[0_4px_0_0_var(--color-mint-700)] hover:bg-mint-600 active:translate-y-[3px] active:shadow-[0_1px_0_0_var(--color-mint-700)]',
+    mint: 'bg-mint-700 text-white shadow-[0_4px_0_0_var(--color-mint-900)] hover:bg-mint-800 active:translate-y-[3px] active:shadow-[0_1px_0_0_var(--color-mint-900)]',
     coral:
       'bg-coral-500 text-white shadow-[0_4px_0_0_var(--color-coral-700)] hover:bg-coral-600 active:translate-y-[3px] active:shadow-[0_1px_0_0_var(--color-coral-700)]',
     // On-brand dark container for buttons sitting on strong colour blocks

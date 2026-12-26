@@ -12,6 +12,8 @@
  * these selectors stay trivially unit-testable.
  */
 
+import { readMemberRewardPoints, readStreakDays } from '../../services/gamification';
+
 export type ParentPriorityKind =
   | 'approvals'
   | 'goal_milestone'
@@ -264,14 +266,14 @@ export function selectChildFocus(input: ChildFocusInput, now: Date = new Date())
   }
 
   // 4. Streak state — streak alive but today's goal not yet reached.
-  const streak = Number(input.gamificationSummary?.currentStreak ?? 0);
+  const streak = readStreakDays(input.gamificationSummary);
   const goalReached = input.dailyProgress?.dailyGoalReached;
   if (streak > 0 && goalReached === false) {
     items.push({ id: 'streak', kind: 'streak_keep', score: 60, streakDays: streak });
   }
 
   // 5. Reward affordable right now.
-  const points = Number(user.rewardPoints ?? 0);
+  const points = readMemberRewardPoints(user);
   const affordable = (input.rewards ?? [])
     .filter(reward => {
       const cost = Number(reward?.pointsCost ?? reward?.cost ?? NaN);

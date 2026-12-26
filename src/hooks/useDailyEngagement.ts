@@ -15,6 +15,7 @@
  */
 
 import { useMemo } from 'react'
+import { readOptionalStreak } from '../services/gamification'
 
 import {
   resolveDailyEngagement,
@@ -55,7 +56,7 @@ function deriveMemoKey(input: UseDailyEngagementInput): string {
     input.familyPreferences.surgeHours ? '1' : '0',
     input.activeEvent?.id ?? '',
     input.viewingChildId ?? '',
-    input.currentStreak ?? '',
+    readOptionalStreak(input) ?? '',
     input.questsRemaining ?? '',
     input.questsCompletedToday ?? '',
   ].join('::')

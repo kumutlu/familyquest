@@ -25,6 +25,8 @@ import { currencySymbolFromCode, resolveFamilyCurrencyCode } from '../../i18n/fo
 import type { BootstrapResource } from '../../lib/bootstrapQueries';
 import { buildHistoryActionSourceResolver } from './historySourceResolver';
 
+const HISTORY_PAGE_SIZE = 40;
+
 const HISTORY_BOOTSTRAP_RESOURCES = [
   'members',
   'walletTransactions',
@@ -148,6 +150,7 @@ export function TransactionHistoryScreen() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilters, setActiveFilters] = useState<TransactionFilter[]>(['all']);
+  const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE_SIZE);
   const [selectedTransaction, setSelectedTransaction] = useState<NormalizedTransaction | null>(null);
 
   const currency = currencySymbolFromCode(resolveFamilyCurrencyCode(familyData));
@@ -315,13 +318,23 @@ export function TransactionHistoryScreen() {
     return filterTransactions(searchedTransactions, activeFilters);
   }, [searchedTransactions, activeFilters]);
 
-  // Group by date
+  // Slice to the active page window so large histories (1,000–5,000+ entries)
+  // render instantaneously while preserving full historical accessibility,
+  // search, filters, and accurate total counts.
+  const visibleTransactions = useMemo(
+    () => filteredTransactions.slice(0, visibleCount),
+    [filteredTransactions, visibleCount],
+  );
+  const hasMoreTransactions = visibleCount < filteredTransactions.length;
+
+  // Group only the visible page window by date
   const groupedTransactions = useMemo(() => {
-    return groupTransactionsByDate(filteredTransactions, new Date(), t);
-  }, [filteredTransactions, t]);
+    return groupTransactionsByDate(visibleTransactions, new Date(), t);
+  }, [visibleTransactions, t]);
 
   // Handle filter toggle
   const handleFilterToggle = useCallback((filter: TransactionFilter) => {
+    setVisibleCount(HISTORY_PAGE_SIZE);
     setActiveFilters(prev => {
       if (filter === 'all') {
         return ['all'];
@@ -336,8 +349,18 @@ export function TransactionHistoryScreen() {
 
   // Clear all filters
   const clearFilters = useCallback(() => {
+    setVisibleCount(HISTORY_PAGE_SIZE);
     setActiveFilters(['all']);
     setSearchQuery('');
+  }, []);
+
+  const handleSearchChange = useCallback((next: string) => {
+    setVisibleCount(HISTORY_PAGE_SIZE);
+    setSearchQuery(next);
+  }, []);
+
+  const handleLoadMore = useCallback(() => {
+    setVisibleCount(prev => prev + HISTORY_PAGE_SIZE);
   }, []);
 
   // Track whether a non-default filter is active.
@@ -402,7 +425,7 @@ export function TransactionHistoryScreen() {
       {/* Search */}
       <TransactionSearch
         query={searchQuery}
-        onQueryChange={setSearchQuery}
+        onQueryChange={handleSearchChange}
         placeholder={t('ledger.searchPlaceholder')}
       />
 
@@ -441,26 +464,45 @@ export function TransactionHistoryScreen() {
           )}
         </div>
       ) : (
-        <div className="rounded-2xl bg-white border border-gray-100 overflow-hidden">
-          {groupedTransactions.map(group => (
-            <div key={group.key}>
-              <h3 className="px-3 pt-3 pb-1 text-xs font-semibold uppercase tracking-wider text-gray-400">
-                {group.label}
-              </h3>
-              <div className="divide-y divide-gray-50">
-                {group.items.map(tx => {
-                  const event = eventByTransactionId.get(tx.id);
-                  return event ? (
-                    <HumanReadableEventCard
-                      key={tx.id}
-                      event={event}
-                      onClick={() => setSelectedTransaction(tx)}
-                    />
-                  ) : null;
-                })}
+        <div className="space-y-3">
+          <div className="rounded-2xl bg-white border border-gray-100 overflow-hidden" data-testid="history-list">
+            {groupedTransactions.map(group => (
+              <div key={group.key}>
+                <h3 className="px-3 pt-3 pb-1 text-xs font-semibold uppercase tracking-wider text-gray-400">
+                  {group.label}
+                </h3>
+                <div className="divide-y divide-gray-50">
+                  {group.items.map(tx => {
+                    const event = eventByTransactionId.get(tx.id);
+                    return event ? (
+                      <HumanReadableEventCard
+                        key={tx.id}
+                        event={event}
+                        onClick={() => setSelectedTransaction(tx)}
+                      />
+                    ) : null;
+                  })}
+                </div>
               </div>
+            ))}
+          </div>
+          {hasMoreTransactions && (
+            <div className="flex flex-col items-center gap-2 pt-1">
+              <p className="text-xs text-gray-500 tabular-nums" data-testid="history-count-summary">
+                {visibleTransactions.length} / {filteredTransactions.length}
+              </p>
+              <button
+                type="button"
+                data-testid="history-load-more"
+                onClick={handleLoadMore}
+                className="min-h-11 rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:border-primary-300 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400"
+              >
+                {t('ledger.loadMore', {
+                  defaultValue: `Load more (${filteredTransactions.length - visibleTransactions.length} remaining)`,
+                })}
+              </button>
             </div>
-          ))}
+          )}
         </div>
       )}
 

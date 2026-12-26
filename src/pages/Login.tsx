@@ -438,13 +438,10 @@ export function Login() {
                 </form>
 
                 <div className="mt-6">
-                  <div className="relative">
-                    <div className="absolute inset-0 flex items-center">
-                      <div className="w-full border-t border-gray-300" />
-                    </div>
-                    <div className="relative flex justify-center text-sm">
-                      <span className="bg-white px-2 text-gray-500">{t('auth:orContinueWith')}</span>
-                    </div>
+                  <div className="flex items-center gap-3 text-sm">
+                    <div className="h-px flex-1 bg-gray-300 dark:bg-slate-700" aria-hidden="true" />
+                    <span className="shrink-0 text-gray-500 dark:text-slate-400">{t('auth:orContinueWith')}</span>
+                    <div className="h-px flex-1 bg-gray-300 dark:bg-slate-700" aria-hidden="true" />
                   </div>
 
                   <div className="mt-6">
