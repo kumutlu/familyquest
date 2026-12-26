@@ -482,9 +482,11 @@ export function Settings() {
                 >
                   {t('editProfile')}
                 </Button>
-                <p className="mt-1.5 text-meta text-amber-700">
-                  {t('editProfileHint')}
-                </p>
+                {child && (
+                  <p className="mt-1.5 text-meta text-amber-700">
+                    {t('editProfileHint')}
+                  </p>
+                )}
               </div>
               <div className="flex-1">
                 <Button

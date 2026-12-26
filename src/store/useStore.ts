@@ -669,6 +669,14 @@ export const useStore = create<AppState>((set, get) => ({
         logAuthTrace('profile-request-started', { uid: user.uid });
         void getDocFromServer(profileReference)
           .then(snapshot => {
+            if (generation !== authGeneration || get().authUser?.uid !== user.uid) return;
+            // If an authoritative listener snapshot already resolved this user's
+            // profile, do not let a slower missing-profile initial read wipe it.
+            if (profileResolved && !snapshot.exists()) {
+              profileServerConfirmed = true;
+              set({ profileServerConfirmed: true });
+              return;
+            }
             profileServerConfirmed = true;
             recordE2ETimeline('profile-server-confirmed', { source: 'getDocFromServer', exists: snapshot.exists() });
             markStartupStage('PROFILE_SERVER_CONFIRMED');

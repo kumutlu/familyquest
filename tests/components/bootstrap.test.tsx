@@ -4,20 +4,27 @@ import i18n from '../../src/i18n/config';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const bootstrapListeners: Array<{ target: string; next: (snapshot: any) => void }> = [];
+const bootstrapServerReads: Array<{ target: string; resolve: (snapshot: any) => void }> = [];
 let componentAuthNext: ((user: any) => Promise<void> | void) | undefined;
 
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn((_db: unknown, path: string) => path),
+  collectionGroup: vi.fn((_db: unknown, name: string) => `collectionGroup:${name}`),
   doc: vi.fn((_db: unknown, path: string, id?: string) => id ? `${path}/${id}` : path),
   query: vi.fn((target: string) => target),
   orderBy: vi.fn(),
   where: vi.fn(),
+  limit: vi.fn(),
   onSnapshot: vi.fn((target: string, optionsOrNext: any, nextOrError: any) => {
     bootstrapListeners.push({ target, next: typeof optionsOrNext === 'function' ? optionsOrNext : nextOrError });
     return vi.fn();
   }),
-  getDocFromServer: vi.fn(() => new Promise(() => {})),
-  getDocsFromServer: vi.fn(() => new Promise(() => {})),
+  getDocFromServer: vi.fn((target: string) => new Promise(resolve => {
+    bootstrapServerReads.push({ target, resolve });
+  })),
+  getDocsFromServer: vi.fn((target: string) => new Promise(resolve => {
+    bootstrapServerReads.push({ target, resolve });
+  })),
   getFirestore: vi.fn(),
 }));
 vi.mock('firebase/auth', () => ({
@@ -54,11 +61,12 @@ describe('rendered bootstrap boundary', () => {
     await i18n.loadNamespaces([
       'common', 'auth', 'family', 'tasks', 'wallet', 'goals', 'rewards',
       'dashboard', 'approvals', 'settings', 'notifications', 'errors',
-      'behaviour', 'profile', 'funds', 'requests', 'reversals',
+      'behaviour', 'profile', 'funds', 'requests', 'reversals', 'startup', 'home',
     ]);
     await i18n.changeLanguage('en');
     useStore.getState().cleanup();
     bootstrapListeners.length = 0;
+    bootstrapServerReads.length = 0;
     componentAuthNext = undefined;
     useStore.setState({
       authStatus: 'authenticated',
@@ -91,6 +99,7 @@ describe('rendered bootstrap boundary', () => {
       appReady: true,
       loading: false,
       familyData: { id: 'fam1', currency: '£' },
+      bootstrapStatus: { ...useStore.getState().bootstrapStatus, members: 'ready', tasks: 'ready' },
       familyMembers: [{ id: 'child1', role: 'child', displayName: 'Ava', walletBalance: 250 }],
       tasks: [{ id: 'task1', title: 'Tidy room', isActive: true }],
       rewards: [{ id: 'reward1', title: 'Movie', isActive: true }],
@@ -98,10 +107,9 @@ describe('rendered bootstrap boundary', () => {
       transferRequests: [{ id: 'request1', status: 'pending', fromChildId: 'child1', toChildId: 'child2', amountPence: 50 }],
     }));
 
-    expect(await screen.findByText('Recent Family Activity')).toBeInTheDocument();
-    expect(screen.getByText('Children Overview')).toBeInTheDocument();
-    expect(screen.getByText('Pending (1)')).toBeInTheDocument();
-    expect(screen.queryByText('Pending (0)')).not.toBeInTheDocument();
+    expect(await screen.findByText('Your crew')).toBeInTheDocument();
+    expect(screen.getByText('1 waiting for you')).toBeInTheDocument();
+    expect(screen.queryByText('0 waiting for you')).not.toBeInTheDocument();
   });
 
   it('drives persisted auth, profile, and every parent resource before revealing dashboard values', async () => {
@@ -121,17 +129,29 @@ describe('rendered bootstrap boundary', () => {
       data: () => ({ familyId: 'fam1', role: 'parent', displayName: 'Parent' }),
       metadata: { fromCache: false },
     }));
+    await act(async () => {
+      const profileRead = bootstrapServerReads.find(r => r.target === 'users/parent1');
+      profileRead?.resolve({
+        exists: () => true,
+        id: 'parent1',
+        data: () => ({ familyId: 'fam1', role: 'parent', displayName: 'Parent' }),
+        metadata: { fromCache: false },
+      });
+      await Promise.resolve();
+    });
 
     expect(screen.getByText('Preparing your family dashboard…')).toBeInTheDocument();
     expect(screen.queryByText('Children')).not.toBeInTheDocument();
     expect(screen.queryByText('Pending (0)')).not.toBeInTheDocument();
 
     act(() => {
+      const familyListener = bootstrapListeners.find(sub => sub.target === 'families/fam1');
+      familyListener?.next({ exists: () => true, id: 'fam1', data: () => ({ currency: '£' }), metadata: { fromCache: false } });
+    });
+
+    act(() => {
       for (const subscription of bootstrapListeners.slice(1)) {
-        if (subscription.target === 'families/fam1') {
-          subscription.next({ exists: () => true, id: 'fam1', data: () => ({ currency: '£' }), metadata: { fromCache: false } });
-          continue;
-        }
+        if (subscription.target === 'families/fam1') continue;
         const data = subscription.target === 'users'
           ? [{ id: 'child1', role: 'child', displayName: 'Ava', walletBalance: 250 }]
           : subscription.target === 'families/fam1/tasks'
@@ -147,9 +167,9 @@ describe('rendered bootstrap boundary', () => {
       }
     });
 
-    expect(await screen.findByText('Recent Family Activity')).toBeInTheDocument();
-    expect(screen.getByText('Pending (1)')).toBeInTheDocument();
-    expect(screen.queryByText('Pending (0)')).not.toBeInTheDocument();
+    expect(await screen.findByText('Your crew')).toBeInTheDocument();
+    expect(screen.getByText('1 waiting for you')).toBeInTheDocument();
+    expect(screen.queryByText('0 waiting for you')).not.toBeInTheDocument();
   });
 
   it('renders the owner app shell and parent dashboard without invoking the reversals loader', async () => {
@@ -171,7 +191,7 @@ describe('rendered bootstrap boundary', () => {
 
     renderApp();
 
-    expect(await screen.findByText('Recent Family Activity')).toBeInTheDocument();
+    expect(await screen.findByText('Your crew')).toBeInTheDocument();
     expect(loadReversals).not.toHaveBeenCalled();
     expect(bootstrapListeners.some(listener => listener.target === 'families/fam1/reversals')).toBe(false);
   });
@@ -179,7 +199,7 @@ describe('rendered bootstrap boundary', () => {
   it('shows a bootstrap error before the authenticated missing-profile placeholder', () => {
     useStore.setState({ authStatus: 'authenticated', currentUser: null, bootstrapError: '[Profile] permission-denied', appReady: false });
     renderApp();
-    expect(screen.getByText('Connection problem')).toBeInTheDocument();
+    expect(screen.getByText("We couldn't open your dashboard")).toBeInTheDocument();
     expect(screen.queryByText('Setting up your account…')).not.toBeInTheDocument();
   });
 
@@ -191,15 +211,15 @@ describe('rendered bootstrap boundary', () => {
     });
     renderApp();
 
-    expect(screen.getByText('Connection problem')).toBeInTheDocument();
-    expect(screen.getByText(/\[Family\] permission-denied/)).toBeInTheDocument();
-    expect(screen.queryByText('Recent Family Activity')).not.toBeInTheDocument();
+    expect(screen.getByText("We couldn't open your dashboard")).toBeInTheDocument();
+    expect(screen.getByText("We couldn't verify your family access. Try again or sign out.")).toBeInTheDocument();
+    expect(screen.queryByText('Your crew')).not.toBeInTheDocument();
   });
 
   it('shows an auth observer error instead of unresolved auth loading', () => {
     useStore.setState({ authStatus: 'unauthenticated', authUser: undefined, currentUser: null, bootstrapError: '[Auth observer] network-request-failed', appReady: false });
     renderApp();
-    expect(screen.getByText('Connection problem')).toBeInTheDocument();
+    expect(screen.getByText("We couldn't open your dashboard")).toBeInTheDocument();
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
   });
 

@@ -269,7 +269,7 @@ export function resolveMascotPresentation(
     : 'default';
 
   // --- 9) Time of day ----------------------------------------------------
-  const hour = safeLocalHour(safeNow);
+  const hour = safeLocalHour(now);
   if (hour < MASCOT_THRESHOLDS.MORNING_CUTOFF_HOUR) {
     // Early-morning default: sleepy but welcoming.
     return presentation({

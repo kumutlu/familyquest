@@ -34,6 +34,12 @@ service cloud.firestore {
         && isActiveManagedChildDoc(u);
     }
 
+    function isTrustedManagedChildRead(familyId) {
+      return isAuthenticated()
+        && (!isManagedChildCaller()
+          || (isTrustedManagedChildCaller() && request.auth.token.get('familyId', '') == familyId));
+    }
+
     function requiresManagedChildPasswordChange() {
       return isAuthenticated()
         && request.auth.token.get('managedChild', false) == true
@@ -2386,7 +2392,7 @@ service cloud.firestore {
       }
 
       match /redemptions/{redemptionId} {
-        allow read: if isParent(familyId) || (isAuthenticated() && resource.data.userId == authProfileId());
+        allow read: if isParent(familyId) || (isTrustedManagedChildRead(familyId) && resource.data.userId == authProfileId());
         allow create: if isFamilyMember(familyId)
           && request.resource.data.keys().hasAll(['rewardId', 'userId', 'costPaid', 'redeemedAt', 'createdAt', 'status', 'familyId', 'sourceId', 'actorId', 'effectSnapshot'])
           && request.resource.data.keys().hasOnly(['rewardId', 'userId', 'costPaid', 'redeemedAt', 'createdAt', 'status', 'familyId', 'sourceId', 'actorId', 'effectSnapshot'])
@@ -2404,7 +2410,7 @@ service cloud.firestore {
       }
 
       match /wallets/{childId} {
-        allow read: if isParent(familyId) || (isAuthenticated() && (!isManagedChildCaller() || isTrustedManagedChild()) && authProfileId() == childId);
+        allow read: if isParent(familyId) || (isAuthenticated() && (!isManagedChildCaller() || (isTrustedManagedChild() && request.auth.token.get('familyId', '') == familyId)) && authProfileId() == childId);
         allow create: if isValidWalletCreate(familyId, childId);
         // WALLET UPDATE DISPATCH (expression-budget fix).
         //
@@ -2485,7 +2491,7 @@ service cloud.firestore {
       }
 
       match /wallet_transactions/{txId} {
-        allow read: if isParent(familyId) || (isAuthenticated() && resource.data.childId == authProfileId());
+        allow read: if isParent(familyId) || (isTrustedManagedChildRead(familyId) && resource.data.childId == authProfileId());
         // Goals ledger legs (goal_contribution / goal_return) are validated by lean
         // shape-only functions in a SEPARATE allow statement, isolated from the
         // heavy per-type non-Goals validator block below so each stays within
@@ -2583,7 +2589,7 @@ service cloud.firestore {
         }
       }
       match /goal_requests/{requestId} {
-        allow read: if isParent(familyId) || (isAuthenticated() && resource.data.childId == authProfileId());
+        allow read: if isParent(familyId) || (isTrustedManagedChildRead(familyId) && resource.data.childId == authProfileId());
         allow create: if isFamilyMember(familyId) && isValidGoalRequestCreate(familyId);
         allow update: if isValidGoalRequestUpdate(familyId);
         allow delete: if false;
@@ -2789,7 +2795,7 @@ service cloud.firestore {
       }
 
       match /transfer_requests/{requestId} {
-        allow read: if isParent(familyId) || (isAuthenticated() && (resource.data.fromChildId == authProfileId() || resource.data.toChildId == authProfileId()));
+        allow read: if isParent(familyId) || (isTrustedManagedChildRead(familyId) && (resource.data.fromChildId == authProfileId() || resource.data.toChildId == authProfileId()));
         allow create: if isChildInFamily(familyId, authProfileId())
           && request.resource.data.keys().hasAll(['familyId', 'fromChildId', 'toChildId', 'amountPence', 'status', 'createdAt'])
           && request.resource.data.keys().hasOnly(['id', 'familyId', 'fromChildId', 'fromChildName', 'toChildId', 'toChildName', 'amountPence', 'message', 'status', 'createdAt'])
@@ -2824,7 +2830,7 @@ service cloud.firestore {
       }
 
       match /money_requests/{requestId} {
-        allow read: if isParent(familyId) || (isAuthenticated() && (resource.data.requesterId == authProfileId() || resource.data.requestedFromId == authProfileId()));
+        allow read: if isParent(familyId) || (isTrustedManagedChildRead(familyId) && (resource.data.requesterId == authProfileId() || resource.data.requestedFromId == authProfileId()));
         allow create: if isFamilyMember(familyId)
           && request.resource.data.status in ['pending', 'pending_acceptance']
           && request.resource.data.createdAt == request.time
@@ -2849,7 +2855,7 @@ service cloud.firestore {
       }
 
       match /petbox_requests/{requestId} {
-        allow read: if isParent(familyId) || (isAuthenticated() && resource.data.childId == authProfileId());
+        allow read: if isParent(familyId) || (isTrustedManagedChildRead(familyId) && resource.data.childId == authProfileId());
         allow create: if petBoxEnabled(familyId) && isChildInFamily(familyId, authProfileId())
           && request.resource.data.keys().hasAll(['familyId', 'fundId', 'fundName', 'childId', 'childName', 'amountPence', 'status', 'createdAt'])
           && request.resource.data.keys().hasOnly(['familyId', 'fundId', 'fundName', 'childId', 'childName', 'amountPence', 'status', 'createdAt'])
@@ -2897,7 +2903,7 @@ service cloud.firestore {
           return !('currentAvatarConfig' in request.resource.data)
             || request.resource.data.currentAvatarConfig == profile.get('avatarConfig', null);
         }
-        allow read: if isParent(familyId) || (isAuthenticated() && resource.data.childId == authProfileId());
+        allow read: if isParent(familyId) || (isTrustedManagedChildRead(familyId) && resource.data.childId == authProfileId());
         allow create: if isChildInFamily(familyId, authProfileId())
           // Identity-only contract (0df6761): new requests carry NO avatar fields.
           // requestedAvatar* keys remain in hasOnly so a legacy-shaped client
@@ -3203,7 +3209,7 @@ service cloud.firestore {
       // trusted backend (Cloud Functions). Parents can read for UI
       // counters; the relevant child can read their own state.
       match /notification_state/{childId} {
-        allow read: if isParent(familyId) || (isAuthenticated() && authProfileId() == childId);
+        allow read: if isParent(familyId) || (isTrustedManagedChildRead(familyId) && authProfileId() == childId);
         allow write: if false;
       }
 
@@ -3249,13 +3255,13 @@ service cloud.firestore {
 
       match /daily_progress/{progressId} {
         // Parent/owner can read all family progress; child can read only own progress
-        allow read: if isParent(familyId) || (isAuthenticated() && resource.data.childId == authProfileId());
+        allow read: if isParent(familyId) || (isTrustedManagedChildRead(familyId) && resource.data.childId == authProfileId());
         allow write: if false;
       }
 
       match /gamification_summaries/{summaryId} {
         // Parent/owner can read all family summaries; child can read only own summary
-        allow read: if isParent(familyId) || (isAuthenticated() && summaryId == authProfileId());
+        allow read: if isParent(familyId) || (isTrustedManagedChildRead(familyId) && summaryId == authProfileId());
         allow write: if false;
       }
 

@@ -100,6 +100,7 @@ export function MascotBridge({
         <MascotMessage
           presentation={presentation}
           message={message}
+          as="span"
           className="inline"
           testId="mascot-bridge-message"
         />

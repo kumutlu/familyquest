@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   buildInviteMessage,
@@ -109,8 +109,14 @@ describe('pending invite persistence', () => {
 
 describe('postAuthDestination', () => {
   it('resumes the join flow after authentication', () => {
-    rememberPendingInvite('7ZXWRZ');
-    expect(postAuthDestination('/')).toBe('/join?code=7ZXWRZ');
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.parse('2026-08-26T00:00:00.000Z'));
+      rememberPendingInvite('7ZXWRZ');
+      expect(postAuthDestination('/')).toBe('/join?code=7ZXWRZ');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('falls back to the dashboard when no invite is pending', () => {

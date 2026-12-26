@@ -103,9 +103,27 @@ function parseDarkUtilityRules(css: string): Map<string, string> {
 
 const tailwindDefaults = parseColorVars(read(TAILWIND_THEME_CSS));
 const appCss = read(APP_CSS);
-const appTheme = parseColorVars(extractBlock(appCss, '@theme'));
-const darkVars = parseColorVars(extractBlock(appCss, '.dark {'));
-const darkUtilities = parseDarkUtilityRules(appCss);
+
+function collectImportedCss(entryCss: string, entryPath: string): string[] {
+  const sources = [entryCss];
+  const importRe = /@import\s+["'](\.[^"']+\.css)["'];/g;
+  let match: RegExpExecArray | null;
+  while ((match = importRe.exec(entryCss))) {
+    const importedPath = resolve(dirname(entryPath), match[1]);
+    if (existsSync(importedPath)) sources.push(read(importedPath));
+  }
+  return sources;
+}
+
+const cssSources = collectImportedCss(appCss, APP_CSS);
+const appTheme = new Map<string, string>();
+const darkVars = new Map<string, string>();
+const darkUtilities = new Map<string, string>();
+for (const src of cssSources) {
+  for (const [k, v] of parseColorVars(extractBlock(src, '@theme'))) appTheme.set(k, v);
+  for (const [k, v] of parseColorVars(extractBlock(src, '.dark {'))) darkVars.set(k, v);
+  for (const [k, v] of parseDarkUtilityRules(src)) darkUtilities.set(k, v);
+}
 
 /* -------------------------------------------------------------------------- */
 /* Colour maths                                                               */

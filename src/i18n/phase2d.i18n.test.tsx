@@ -444,7 +444,7 @@ describe('Phase 2D i18n — Settings (English)', () => {
     expect(screen.getByText('Settings')).toBeInTheDocument();
     expect(screen.getByText('Profile')).toBeInTheDocument();
     expect(screen.getAllByText('Family').length).toBeGreaterThan(0);
-    expect(screen.getByText('Notifications')).toBeInTheDocument();
+    expect(screen.getAllByText('Notifications').length).toBeGreaterThan(0);
     expect(screen.getByText('Security')).toBeInTheDocument();
     expect(screen.getByText('About')).toBeInTheDocument();
     expect(screen.getByText('Sign Out')).toBeInTheDocument();

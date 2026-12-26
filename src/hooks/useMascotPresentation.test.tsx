@@ -46,6 +46,7 @@ afterEach(() => {
 
 describe('useMascotPresentation', () => {
   it('returns a friendly default when no event/theme is active', () => {
+    setMascotClock(() => NOON);
     const { result } = renderHook(() => useMascotPresentation());
     expect(result.current.presentation.mood).toBe('friendly');
     expect(result.current.message.length).toBeGreaterThan(0);

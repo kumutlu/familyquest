@@ -56,6 +56,7 @@ const ALLOWED_WRITER_FILES = new Set([
   'api.ts',
   'reversalApi.ts',
   'childJoinRequest.ts',
+  'childQrOnboarding.ts',
   'googleRedirectAuth.ts',
 ])
 

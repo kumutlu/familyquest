@@ -39,6 +39,7 @@
   --color-mint-500: #10b981;
   --color-mint-600: #059669;
   --color-mint-700: #047857;
+  --color-mint-900: #064e3b;
 
   /* ---- Danger / Error / Reject: coral ------------------------------------- */
   --color-coral-50: #fff1f0;
@@ -49,6 +50,7 @@
   --color-coral-500: #f95d4e;
   --color-coral-600: #e04335;
   --color-coral-700: #b93226;
+  --color-coral-900: #5c1913;
 
   /* ---- Streak: orange ------------------------------------------------------ */
   --color-streak-50: #fff7ed;

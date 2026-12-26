@@ -49,7 +49,11 @@ export function ConnectChildDeviceQrModal({
           familyMembers: s.familyMembers.filter(m => m.id !== targetChildId),
         }));
       }
-      setError(t(key.replace(/^auth:/, ''), { defaultValue: "We couldn't create the QR code. Please try again." }));
+      const displayKey =
+        key === 'auth:childQr.errors.generic'
+          ? 'childQr.errors.generateFailed'
+          : key.replace(/^auth:/, '');
+      setError(t(displayKey, { defaultValue: "We couldn't create the QR code. Please try again." }));
     } finally {
       setLoading(false);
     }

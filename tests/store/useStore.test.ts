@@ -22,6 +22,7 @@ const authUnsubscribe = vi.fn();
 
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn((_db: unknown, path: string) => path),
+  collectionGroup: vi.fn((_db: unknown, name: string) => `collectionGroup:${name}`),
   doc: vi.fn((_db: unknown, collectionOrPath: string, id?: string) => id ? `${collectionOrPath}/${id}` : collectionOrPath),
   query: vi.fn((target: string, ...constraints: any[]) => {
     queryShapes.push({ target, constraints });
@@ -29,6 +30,7 @@ vi.mock('firebase/firestore', () => ({
   }),
   orderBy: vi.fn((field: string, direction?: string) => ({ type: 'orderBy', field, direction })),
   where: vi.fn((field: string, operator: string, value: unknown) => ({ type: 'where', field, operator, value })),
+  limit: vi.fn((count: number) => ({ type: 'limit', count })),
   onSnapshot: vi.fn((target: string, optionsOrNext: any, nextOrError: any, maybeError: any) => {
     const hasOptions = typeof optionsOrNext !== 'function';
     const unsubscribe = vi.fn();
@@ -71,6 +73,7 @@ const familyResources = [
   'users',
   'families/fam1/join_requests',
   'families/fam1/child_join_requests',
+  'families/fam1/child_qr_join_requests',
   'families/fam1/task_completions',
   'families/fam1/redemptions',
   'families/fam1/feed',
@@ -87,13 +90,17 @@ const familyResources = [
   'families/fam1/profile_update_requests',
   'families/fam1/reversals',
   'families/fam1/users/user1/avatar_unlocks',
+  'families/fam1/themes',
+  'families/fam1/users/user1/theme_purchases',
   'families/fam1/gamification_summaries',
   'families/fam1/daily_progress',
 ] as const;
 
 const childFamilyResources = familyResources
   .filter(target =>
-    target !== 'families/fam1/join_requests' && target !== 'families/fam1/child_join_requests')
+    target !== 'families/fam1/join_requests' &&
+    target !== 'families/fam1/child_join_requests' &&
+    target !== 'families/fam1/child_qr_join_requests')
   .map(target => {
     if (target === 'families/fam1/wallets') return 'families/fam1/wallets/user1';
     if (target === 'families/fam1/gamification_summaries') return 'families/fam1/gamification_summaries/user1';
@@ -216,8 +223,12 @@ describe('bootstrap/auth/listener state machine', () => {
     useStore.getState().initAuth();
     await authNext!({ uid: 'user1', getIdToken: vi.fn().mockResolvedValue('token') });
     expect(listeners.map(item => item.target)).toEqual(['users/user1']);
-    listener('users/user1').next({ exists: () => true, id: 'user1', data: () => ({ role: 'parent' }) });
-    expect(listeners.map(item => item.target)).toEqual(['users/user1']);
+    listener('users/user1').next({ exists: () => true, id: 'user1', data: () => ({ role: 'parent' }), metadata: { fromCache: false } });
+    serverRead('users/user1').resolve({ exists: () => true, id: 'user1', data: () => ({ role: 'parent' }), metadata: { fromCache: false } });
+    await Promise.resolve();
+    serverRead('collectionGroup:join_requests').resolve(collectionSnapshot([]));
+    await Promise.resolve();
+    expect(listeners.map(item => item.target)).toEqual(['users/user1', 'collectionGroup:join_requests']);
     expect(useStore.getState()).toMatchObject({ appReady: true, loading: false, activeFamilyId: null });
   });
 
@@ -663,7 +674,11 @@ describe('bootstrap/auth/listener state machine', () => {
     useStore.setState({ familyData: { id: 'old' }, tasks: [{ id: 'old' }] });
     useStore.getState().initAuth();
     await authNext!({ uid: 'user1', getIdToken: vi.fn().mockResolvedValue('token') });
-    listener('users/user1').next({ exists: () => true, id: 'user1', data: () => ({ role: 'parent' }) });
+    listener('users/user1').next({ exists: () => true, id: 'user1', data: () => ({ role: 'parent' }), metadata: { fromCache: false } });
+    serverRead('users/user1').resolve({ exists: () => true, id: 'user1', data: () => ({ role: 'parent' }), metadata: { fromCache: false } });
+    await Promise.resolve();
+    serverRead('collectionGroup:join_requests').resolve(collectionSnapshot([]));
+    await Promise.resolve();
     expect(useStore.getState()).toMatchObject({ appReady: true, loading: false, activeFamilyId: null, familyData: null, tasks: [] });
   });
 

@@ -30,6 +30,8 @@ export interface MascotMessageProps {
   className?: string;
   /** Optional override for the test id. */
   testId?: string;
+  /** HTML element tag to render (defaults to `'p'`; use `'span'` when nested inside a `<p>`). */
+  as?: 'p' | 'span';
 }
 
 const MOOD_TONE: Record<MascotMood, string> = {
@@ -57,13 +59,15 @@ export function MascotMessage({
   mood,
   className,
   testId = 'mascot-message',
+  as = 'p',
 }: MascotMessageProps) {
   const effectiveMood: MascotMood = mood ?? presentation?.mood ?? 'friendly';
   const messageKey = presentation?.messageKey;
   const meta = messageKey ? describeMascotMessageKey(messageKey) : null;
+  const Tag = as;
 
   return (
-    <p
+    <Tag
       data-testid={testId}
       data-mascot-mood={effectiveMood}
       data-mascot-message-key={messageKey ?? 'unknown'}
@@ -72,7 +76,7 @@ export function MascotMessage({
       className={cn('text-body font-semibold', MOOD_TONE[effectiveMood], className)}
     >
       {message}
-    </p>
+    </Tag>
   );
 }
 

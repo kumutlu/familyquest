@@ -427,22 +427,22 @@ describe('Settings — profile editor entry point', () => {
     const user = userEvent.setup();
     renderSettings('owner');
     await user.click(screen.getByRole('button', { name: 'Edit Profile' }));
-    const nameInput = screen.getByLabelText('Display Name');
+    const dialog = screen.getByRole('dialog');
+    const nameInput = within(dialog).getByLabelText('Display Name');
     await user.clear(nameInput);
     await user.type(nameInput, 'New Name');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(updateDocMock).toHaveBeenCalled());
     const call = updateDocMock.mock.calls[0];
     expect((call[1] as Record<string, unknown>)).toMatchObject({ displayName: 'New Name' });
   });
 
-  it('5b. Child profile editor saves changes directly', async () => {
+  it('5b. Child profile editor keeps display name editable and routes identity changes for approval', async () => {
     const user = userEvent.setup();
     renderSettings('child');
     await user.click(screen.getByRole('button', { name: 'Edit Profile' }));
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).queryByText(/parent for approval/i)).not.toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Submit for approval' })).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Display Name')).not.toBeDisabled();
   });
 });

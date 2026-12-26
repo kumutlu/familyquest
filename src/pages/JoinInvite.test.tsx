@@ -127,21 +127,33 @@ describe('JoinInvite', () => {
   });
 
   it('resumes the flow from the preserved code when the URL has none', async () => {
-    localStorage.setItem(PENDING_INVITE_KEY, '7ZXWRZ');
-    renderJoin('/join');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(Date.parse('2026-08-26T00:00:00.000Z'));
+      localStorage.setItem(PENDING_INVITE_KEY, '7ZXWRZ');
+      renderJoin('/join');
 
-    expect(await screen.findByText("You've been invited to join the Smith family.")).toBeInTheDocument();
-    expect(invitationApi.previewInvitation).toHaveBeenCalledWith('7ZXWRZ');
+      expect(await screen.findByText("You've been invited to join the Smith family.")).toBeInTheDocument();
+      expect(invitationApi.previewInvitation).toHaveBeenCalledWith('7ZXWRZ');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('survives a refresh by revalidating the same code', async () => {
-    const first = renderJoin();
-    await screen.findByText("You've been invited to join the Smith family.");
-    first.unmount();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(Date.parse('2026-08-26T00:00:00.000Z'));
+      const first = renderJoin();
+      await screen.findByText("You've been invited to join the Smith family.");
+      first.unmount();
 
-    // Simulate a reload: the URL is gone but the stored code is not.
-    renderJoin('/join');
-    expect(await screen.findByText("You've been invited to join the Smith family.")).toBeInTheDocument();
+      // Simulate a reload: the URL is gone but the stored code is not.
+      renderJoin('/join');
+      expect(await screen.findByText("You've been invited to join the Smith family.")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reports an invalid code', async () => {

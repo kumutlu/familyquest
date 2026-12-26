@@ -82,10 +82,10 @@ describe('AppLayout — mobile bottom navigation layout', () => {
     expect(container.querySelector('main')!.contains(nav)).toBe(false);
   });
 
-  it('shows Goals and a text-labelled More action in desktop navigation', () => {
+  it('keeps Goals out of desktop primary navigation and shows a text-labelled More action', () => {
     renderAppLayout();
     const desktopNav = screen.getByTestId('desktop-primary-navigation');
-    expect(desktopNav).toHaveTextContent('Goals');
+    expect(desktopNav).not.toHaveTextContent('Goals');
     expect(desktopNav).toHaveTextContent('More');
     expect(screen.getByTestId('desktop-more-menu-button')).toHaveAccessibleName('More');
   });

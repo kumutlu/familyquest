@@ -188,7 +188,7 @@ export function ThemeShop() {
             {isPromo && themeOfTheWeek ? (
               <p className="mt-1"><PromoCountdown endsAt={themeOfTheWeek.endsAt} now={Date.now()} /></p>
             ) : null}
-            <p className="mt-2 text-body text-gray-600 dark:text-gray-300">
+            <p className="mt-2 text-body qk-text-secondary">
               {t('previewNote', 'This is how your quests could look.')}
             </p>
 
@@ -225,13 +225,13 @@ export function ThemeShop() {
 
                   <dl className="mt-3 space-y-1 text-sm">
                     <div className="flex items-center justify-between">
-                      <dt className="font-semibold text-gray-600 dark:text-gray-300">{t('sheetBalance', 'Your balance')}</dt>
+                      <dt className="font-semibold qk-text-secondary">{t('sheetBalance', 'Your balance')}</dt>
                       <dd className="font-bold tabular-nums" data-testid="sheet-balance">
                         {t('sheetPoints', '{{value}} points', { value: points })}
                       </dd>
                     </div>
                     <div className="flex items-center justify-between">
-                      <dt className="font-semibold text-gray-600 dark:text-gray-300">{t('sheetAfter', 'After purchase')}</dt>
+                      <dt className="font-semibold qk-text-secondary">{t('sheetAfter', 'After purchase')}</dt>
                       <dd className="font-bold tabular-nums" data-testid="sheet-after">
                         {t('sheetPoints', '{{value}} points', { value: Math.max(0, points - focusItem.effectivePricePoints) })}
                       </dd>
@@ -304,7 +304,7 @@ export function ThemeShop() {
           <Palette size={22} aria-hidden="true" />
           {t('title', 'Themes')}
         </h1>
-        <p className="mt-1 text-body text-gray-600 dark:text-gray-300">{t('subtitle', 'Make Queki feel like yours.')}</p>
+        <p className="mt-1 text-body qk-text-secondary">{t('subtitle', 'Make Queki feel like yours.')}</p>
 
         {themeOfTheWeek ? (
           <div className="mt-3 rounded-xl bg-coral-50 px-3 py-2 text-sm font-bold text-coral-700 dark:bg-coral-900/20 dark:text-coral-200" data-testid="theme-of-the-week-banner">
@@ -372,7 +372,7 @@ export function ThemeShop() {
                         {item.status === 'owned' ? t('owned', 'Owned') : t('free', 'Free')}
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-xs font-bold text-gray-600 dark:text-gray-300">
+                      <span className="inline-flex items-center gap-1 text-xs font-bold qk-text-secondary">
                         <Lock size={12} aria-hidden="true" />
                         {t('price', '{{price}} pts', { price: item.effectivePricePoints })}
                       </span>

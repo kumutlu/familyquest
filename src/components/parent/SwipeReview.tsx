@@ -396,7 +396,7 @@ export function SwipeReview() {
                 data-testid={KIND_TEST_ID[current.kind]}
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-meta font-bold',
-                  current.kind === 'quest' && 'bg-gold-50 text-gold-600',
+                  current.kind === 'quest' && 'bg-xp-50 text-xp-600',
                   current.kind === 'transfer' && 'bg-mint-50 text-mint-700',
                   current.kind === 'money_request' && 'bg-blue-50 text-blue-600',
                 )}

@@ -35,6 +35,7 @@
   --color-primary-700: #4338ca;
   --color-primary-800: #3730a3;
   --color-primary-900: #312e81;
+  --color-primary-950: #1e1b4b;
 
   --color-success-500: #22c55e; /* Green */
   --color-success-600: #16a34a;
@@ -145,6 +146,13 @@ body {
   --color-purple-100: #291a45;
   --color-orange-50: #2a1a0c;
   --color-orange-100: #35200f;
+  --color-slate-50: #0e1116;
+  --color-slate-100: #14181f;
+  --color-slate-200: #262d38;
+  --color-rose-50: #2b1218;
+  --color-rose-100: #3f1821;
+  --color-emerald-100: #113526;
+  --color-teal-50: #0b2424;
 }
 
 /* `gray-800` / `gray-900` are intentionally left as dark values because they
@@ -210,7 +218,41 @@ body {
    (#36404d), which would make those glyphs disappear on dark surfaces. Keep
    it a light, muted grey in dark mode (slightly lighter than `gray-400` so
    the light-mode hierarchy is preserved). */
-.dark .text-gray-300 { color: #9aa4b2; }
+.dark .text-gray-300, .dark .dark\:text-gray-300 { color: #cbd5e1; }
+.dark .text-gray-100, .dark .dark\:text-gray-100 { color: #f1f5f9; }
+.dark .text-gray-200, .dark .dark\:text-gray-200 { color: #e2e8f0; }
+.dark .text-slate-100, .dark .dark\:text-slate-100 { color: #f1f5f9; }
+.dark .text-slate-200, .dark .dark\:text-slate-200 { color: #e2e8f0; }
+.dark .text-slate-300, .dark .dark\:text-slate-300 { color: #cbd5e1; }
+.dark .text-slate-400, .dark .dark\:text-slate-400 { color: #94a3b8; }
+.dark .text-slate-500, .dark .dark\:text-slate-500 { color: #94a3b8; }
+.dark .text-slate-600, .dark .dark\:text-slate-600 { color: #cbd5e1; }
+.dark .text-slate-700, .dark .dark\:text-slate-700 { color: #e2e8f0; }
+.dark .text-slate-900, .dark .dark\:text-slate-900 { color: #f8fafc; }
+.dark .text-primary-200, .dark .dark\:text-primary-200 { color: #c7d2fe; }
+.dark .text-indigo-100, .dark .dark\:text-indigo-100 { color: #e0e7ff; }
+.dark .text-indigo-200, .dark .dark\:text-indigo-200 { color: #c7d2fe; }
+.dark .text-indigo-900 { color: #e0e7ff; }
+.dark .text-indigo-950 { color: #eef2ff; }
+.dark .text-amber-100, .dark .dark\:text-amber-100 { color: #fef3c7; }
+.dark .text-amber-200, .dark .dark\:text-amber-200 { color: #fde68a; }
+.dark .text-mint-200, .dark .dark\:text-mint-200 { color: #a7f3d0; }
+.dark .text-mint-600 { color: #6ee7b7; }
+.dark .text-mint-700 { color: #6ee7b7; }
+.dark .text-emerald-200, .dark .dark\:text-emerald-200 { color: #a7f3d0; }
+.dark .text-emerald-400 { color: #34d399; }
+.dark .text-emerald-600 { color: #6ee7b7; }
+.dark .text-emerald-800 { color: #a7f3d0; }
+.dark .text-coral-200, .dark .dark\:text-coral-200 { color: #fecaca; }
+.dark .text-coral-700 { color: #fca5a5; }
+.dark .text-xp-100 { color: #fef3c7; }
+.dark .text-xp-700 { color: #fcd34d; }
+.dark .text-streak-700 { color: #fdba74; }
+.dark .text-family-600 { color: #93c5fd; }
+.dark .text-family-700 { color: #bfdbfe; }
+.dark .text-blue-600 { color: #93c5fd; }
+.dark .text-rose-300 { color: #fda4af; }
+.dark .text-rose-500 { color: #fb7185; }
 
 /* Body base colours (the `body` rule uses @apply, so force them explicitly). */
 .dark body {

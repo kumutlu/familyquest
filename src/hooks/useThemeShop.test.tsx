@@ -278,9 +278,9 @@ describe('Theme of the Week — child equip rights (useExperienceTheme)', () => 
   beforeEach(() => {
     storeListeners.clear()
     localStorage.clear()
+    resetExperienceState()
     setExperienceClock(() => NOW)
     setExperiencePreferences(normaliseExperiencePreferences({ weeklyThemes: true, seasonalEvents: {} }))
-    resetExperienceState()
     setStore({
       currentUser: { id: 'child-1', familyId: 'family-1', theme: null },
       familyData: { id: 'family-1' },
