@@ -1,4 +1,7 @@
 {
+  "pairInactive": "Bu profil etkin değil. Aile ayarlarından profil durumunu kontrol et.",
+  "pairIndependent": "QR ile bağlantı yalnızca ebeveynin yönettiği profiller içindir. Çocuğun kendi hesabı varsa yeni cihazda o hesapla giriş yap.",
+  "pairDisabled": "Giriş kapalı. Aşağıdaki hesap ayarlarından girişi etkinleştirip QR kodu tekrar aç.",
   "pairTitle": "Çocuğun cihazını bağla",
   "pairHint": "Çocuğunu seç. Yeni cihazda Aileye katıl ekranından kodu okut ve bağlantıyı burada onayla.",
   "showChildQr": "{{name}} için QR kodu göster",

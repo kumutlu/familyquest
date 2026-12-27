@@ -24,6 +24,7 @@ export function ConnectChildDeviceQrModal({
 }: ConnectChildDeviceQrModalProps) {
   const { t } = useTranslation('auth', { useSuspense: false });
   const [loading, setLoading] = useState(false);
+  const [retryable, setRetryable] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string>();
   const [rawToken, setRawToken] = useState<string | null>(null);
@@ -49,6 +50,7 @@ export function ConnectChildDeviceQrModal({
           familyMembers: s.familyMembers.filter(m => m.id !== targetChildId),
         }));
       }
+      setRetryable(key === 'auth:childQr.errors.generic' || key === 'auth:childQr.errors.network');
       const displayKey =
         key === 'auth:childQr.errors.generic'
           ? 'childQr.errors.generateFailed'
@@ -142,10 +144,10 @@ export function ConnectChildDeviceQrModal({
           </div>
           <p role="alert" className="text-sm text-red-600 dark:text-red-400 font-medium">{error}</p>
           <button
-            onClick={fetchToken}
+            onClick={retryable ? fetchToken : onClose}
             className="mt-2 px-4 py-2 rounded-xl bg-indigo-600 text-white font-medium text-sm hover:bg-indigo-700 transition-colors"
           >
-            {t('childQr.modal.tryAgain', { defaultValue: 'Try Again' })}
+            {retryable ? t('childQr.modal.tryAgain', { defaultValue: 'Try Again' }) : t('childQr.prompt.dismiss')}
           </button>
         </div>
       ) : rawToken ? (

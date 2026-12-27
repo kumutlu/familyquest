@@ -1,3 +1,4 @@
+import { pairingBlock } from '../../lib/childPairingEligibility';
 import { ConnectChildDeviceQrModal } from '../ConnectChildDeviceQrModal';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -81,7 +82,7 @@ export function FamilySettings({ onSectionChange }: FamilySettingsProps) {
   const [showAdultInvite, setShowAdultInvite] = useState(false);
   const [editingMember, setEditingMember] = useState<any>(null);
   const [pairChildId, setPairChildId] = useState<string | null>(null);
-  const pairChild = pairChildId && familyMembers?.find(m => m.id === pairChildId && m.isManaged && isChildRole(m.role) && isActiveMember(m));
+  const pairChild = pairChildId && familyMembers?.find(m => m.id === pairChildId && !pairingBlock(m));
   const [createLoginFor, setCreateLoginFor] = useState<ChildLoginMember | null>(null);
   const [approvalRoles, setApprovalRoles] = useState<Record<string, 'child' | 'parent' | 'adult'>>({});
 
@@ -834,9 +835,9 @@ export function FamilySettings({ onSectionChange }: FamilySettingsProps) {
                         </div>
                         {member.isManaged && isParentOrOwner && (
                           <>
-                          <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => setPairChildId(member.id)}>
+                          {!pairingBlock(member) && <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => setPairChildId(member.id)}>
                             {t('familySettings.connectDevice')}
-                          </Button>
+                          </Button>}
                           <ChildLoginSection
                             member={member}
                             onRequestCreate={setCreateLoginFor}

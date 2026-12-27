@@ -156,6 +156,7 @@ export type ChildQrErrorKey =
   | 'auth:childQr.errors.nameRequired'
   | 'auth:childQr.errors.nameTooLong'
   | 'auth:childQr.errors.childNotFound'
+  | 'auth:childQr.errors.childUnavailable'
   | 'auth:childQr.errors.childInactive'
   | 'auth:childQr.errors.childLoginDisabled'
   | 'auth:childQr.errors.requestExpired'
@@ -182,7 +183,8 @@ export function mapChildQrErrorKey(error: unknown): ChildQrErrorKey {
   if (reason === 'REQUESTER_NAME_REQUIRED') return 'auth:childQr.errors.nameRequired';
   if (reason === 'REQUESTER_NAME_TOO_LONG') return 'auth:childQr.errors.nameTooLong';
   if (reason === 'CHILD_NOT_FOUND') return 'auth:childQr.errors.childNotFound';
-  if (reason === 'CHILD_INACTIVE' || reason === 'INVALID_TARGET_CHILD' || reason === 'CHILD_NOT_IN_FAMILY') {
+  if (reason === 'INVALID_TARGET_CHILD' || reason === 'CHILD_NOT_IN_FAMILY') return 'auth:childQr.errors.childUnavailable';
+  if (reason === 'CHILD_INACTIVE') {
     return 'auth:childQr.errors.childInactive';
   }
   if (reason === 'CHILD_LOGIN_DISABLED') return 'auth:childQr.errors.childLoginDisabled';

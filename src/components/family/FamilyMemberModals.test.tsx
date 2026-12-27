@@ -126,6 +126,7 @@ describe('EditMemberModal', () => {
     id: 'child-1',
     role: 'child',
     displayName: 'Old Name',
+    isManaged: true,
     avatarId: null,
     avatarUrl: 'https://legacy.example/avatar',
     colour: '#ef4444',
@@ -143,9 +144,10 @@ describe('EditMemberModal', () => {
     await waitFor(() => expect(updateDoc).toHaveBeenCalledOnce());
     expect(updateDoc.mock.calls[0][1]).toEqual({
       displayName: 'New Name',
-      avatarUrl: expect.any(String),
+      avatarId: 'starter-cat',
+      avatarConfig: null,
     });
-    expect(updateDoc.mock.calls[0][1]).not.toHaveProperty('avatarId');
+    expect(updateDoc.mock.calls[0][1]).not.toHaveProperty('avatarUrl');
     expect(updateDoc.mock.calls[0][1]).not.toHaveProperty('colour');
   });
 

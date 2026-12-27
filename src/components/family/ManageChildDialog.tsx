@@ -15,6 +15,7 @@ import { db } from '../../lib/firebase';
 import { Button } from '../ui/Button';
 import { AvatarPicker } from '../profile/AvatarPicker';
 import { getAvatarById } from '../../config/avatarCatalog';
+import { pairingBlock } from '../../lib/childPairingEligibility';
 import { useAccessibleDialog } from './useAccessibleDialog';
 import { ConnectChildDeviceQrModal } from '../ConnectChildDeviceQrModal';
 import { ChildLoginSection } from './ChildLoginSection';
@@ -66,6 +67,7 @@ export function ManageChildDialog({
   const [profileError, setProfileError] = useState<string | null>(null);
 
   // Section 2: Devices & QR Modal State
+  const blocked = pairingBlock(member);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
 
   // Section 4: Login Creation Modal State
@@ -240,6 +242,9 @@ export function ManageChildDialog({
                 <Smartphone className="w-4 h-4 text-indigo-500" />
                 <span>Devices & Access</span>
               </div>
+              {blocked ? (
+                <p role="status" className="text-sm text-slate-700 dark:text-slate-200">{t(blocked)}</p>
+              ) : <>
               <p className="text-xs text-slate-600 dark:text-slate-300">
                 Connect a phone or tablet so {member.displayName} can log in independently using a secure QR scan.
               </p>
@@ -254,6 +259,7 @@ export function ManageChildDialog({
                 <Smartphone className="w-4 h-4" />
                 <span>Connect personal device</span>
               </Button>
+              </>}
             </div>
 
             {/* Section 3: Money / Wallet */}
@@ -308,7 +314,7 @@ export function ManageChildDialog({
       </div>
 
       {/* Scoped QR Device Connect Modal */}
-      {isQrModalOpen && (
+      {isQrModalOpen && !blocked && (
         <ConnectChildDeviceQrModal
           isOpen={true}
           intent="existing_child_device_bind"

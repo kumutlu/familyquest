@@ -156,3 +156,12 @@ it('replaces a custom avatar without writing a URL or renaming the child', async
   await user.click(screen.getByRole('button', { name: /save/i }));
   expect(mockUpdateDoc).toHaveBeenLastCalledWith({ path: 'users/child-123' }, { avatarId: 'starter-cat', avatarConfig: null });
 });
+
+it.each([
+  [{ isManaged: false }, /own account/i],
+  [{ hasLogin: true, loginEnabled: false }, /enable login under/i],
+])('explains a blocked connection instead of requesting a QR for %o', (flags, message) => {
+  render(<ManageChildDialog member={{ ...testChild, ...flags }} onClose={vi.fn()} />);
+  expect(screen.queryByTestId('connect-child-device-button')).toBeNull();
+  expect(screen.getByText(message)).toBeInTheDocument();
+});

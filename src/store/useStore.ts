@@ -1041,7 +1041,7 @@ export const useStore = create<AppState>((set, get) => ({
         startStartupResource('WALLETS');
         subscribePlanned('tasks', 'Tasks', snapshot => set({ tasks: docs(snapshot) }));
         subscribePlanned('rewards', 'Rewards', snapshot => set({ rewards: docs(snapshot) }));
-        subscribePlanned('members', 'Members', snapshot => set({ familyMembers: docs(snapshot).map(withResolvedAvatar) }));
+        subscribePlanned('members', 'Members', snapshot => set({ familyMembers: snapshot.docs.map((item: any) => withResolvedAvatar({ ...item.data(), id: item.id })) }));
 
         if (currentUser?.role === 'parent' || currentUser?.role === 'owner') {
           subscribePlanned('wallets', 'Wallets', snapshot => set({ childWallets: docs(snapshot) }));

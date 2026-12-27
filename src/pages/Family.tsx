@@ -8,7 +8,8 @@ import { selectFamilyWorldViewModel } from '../lib/familyWorld/selectors';
 import type { MemberSummary } from '../lib/familyWorld/types';
 import { createChallenge, claimChallenge } from '../lib/api';
 import { ConnectChildDeviceQrModal } from '../components/ConnectChildDeviceQrModal';
-import { isActiveMember, isParentRole } from '../lib/roles';
+import { pairingBlock } from '../lib/childPairingEligibility';
+import { isParentRole } from '../lib/roles';
 import { EditMemberModal } from '../components/family/EditMemberModal';
 import { type ChildLoginMember } from '../components/family/ChildLoginSection';
 import { CreateChildLoginDialog } from '../components/family/CreateChildLoginDialog';
@@ -127,8 +128,7 @@ export function Family() {
   };
 
   const isParent = isParentRole(currentUser?.role);
-  const pairable = isParent ? familyMembers.filter(m => m.role === 'child' && m.isManaged === true &&
-    isActiveMember(m) && !(m.hasLogin && m.loginEnabled === false)) : [];
+  const pairable = isParent ? familyMembers.filter(m => !pairingBlock(m) && m.familyId === currentUser?.familyId) : [];
   const pairing = pairable.find(m => m.id === pairId);
 
 
@@ -227,6 +227,8 @@ export function Family() {
         isClaimingQuest={isSubmitting}
         onManageFamily={() => navigate('/settings#family-section')}
         onSendMoney={handleSendMoney}
+        canPairDevice={id => pairable.some(child => child.id === id)}
+        onPairDevice={setPairId}
         onManageMember={(member) => {
           const childMember = familyMembers.find((m) => m.id === member.id);
           if (childMember) {

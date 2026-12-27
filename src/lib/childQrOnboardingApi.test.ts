@@ -122,3 +122,9 @@ describe('Task 6: Client Callables & Onboarding Service Integration', () => {
     expect(mapChildQrErrorKey({ code: 'functions/unavailable' })).toBe('auth:childQr.errors.network');
   });
 });
+
+it('distinguishes a rejected target from inactive profiles and disabled sign-in', () => {
+  expect(mapChildQrErrorKey({ message: 'INVALID_TARGET_CHILD' })).toBe('auth:childQr.errors.childUnavailable');
+  expect(mapChildQrErrorKey({ message: 'CHILD_INACTIVE' })).toBe('auth:childQr.errors.childInactive');
+  expect(mapChildQrErrorKey({ message: 'CHILD_LOGIN_DISABLED' })).toBe('auth:childQr.errors.childLoginDisabled');
+});

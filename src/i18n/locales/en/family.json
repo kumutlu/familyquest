@@ -1,4 +1,7 @@
 {
+  "pairInactive": "This profile is inactive. Check its status in Family Settings.",
+  "pairIndependent": "QR pairing is for parent-managed profiles. If this child has their own account, sign in with it on their device.",
+  "pairDisabled": "Sign-in is disabled. Enable login under Account Credentials below, then open the QR code.",
   "pairTitle": "Connect a child’s device",
   "pairHint": "Choose a child. Scan the code from Join Family on their device, then approve the connection here.",
   "showChildQr": "Show QR code for {{name}}",

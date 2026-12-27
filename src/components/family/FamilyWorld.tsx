@@ -17,6 +17,8 @@ interface FamilyWorldProps {
   isClaimingQuest?: boolean;
   onManageFamily?: () => void;
   onSendMoney?: (member: MemberSummary) => void;
+  onPairDevice?: (childId: string) => void;
+  canPairDevice?: (childId: string) => boolean;
   onManageMember?: (member: MemberSummary) => void;
 }
 
@@ -26,6 +28,8 @@ export const FamilyWorld: React.FC<FamilyWorldProps> = ({
   isClaimingQuest,
   onManageFamily,
   onSendMoney,
+  onPairDevice,
+  canPairDevice,
   onManageMember,
 }) => {
   const { t } = useTranslation('familyWorld');
@@ -174,6 +178,7 @@ export const FamilyWorld: React.FC<FamilyWorldProps> = ({
         isOpen={!!selectedMember}
         onClose={() => setSelectedMember(null)}
         onSendMoney={onSendMoney}
+        onPairDevice={selectedMember && canPairDevice?.(selectedMember.id) ? onPairDevice : undefined}
         onManageMember={onManageMember}
       />
 

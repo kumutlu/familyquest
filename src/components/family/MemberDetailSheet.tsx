@@ -4,7 +4,7 @@ import type { MemberSummary } from '../../lib/familyWorld/types';
 import { BottomSheet } from '../queki/BottomSheet';
 import { Avatar } from '../ui/Avatar';
 import { TactileButton } from '../queki/TactileButton';
-import { Trophy, Flame, Wallet, ArrowRightLeft, CheckSquare, Settings, Award, Star } from 'lucide-react';
+import { Trophy, Flame, Wallet, ArrowRightLeft, CheckSquare, QrCode, Settings, Award, Star } from 'lucide-react';
 import { AchievementBadge } from './AchievementBadge';
 import { useNavigate } from 'react-router-dom';
 import { MoneyValue } from '../privacy/MoneyValue';
@@ -14,6 +14,7 @@ interface MemberDetailSheetProps {
   isOpen: boolean;
   onClose: () => void;
   onSendMoney?: (member: MemberSummary) => void;
+  onPairDevice?: (childId: string) => void;
   onManageMember?: (member: MemberSummary) => void;
 }
 
@@ -22,6 +23,7 @@ export const MemberDetailSheet: React.FC<MemberDetailSheetProps> = ({
   isOpen,
   onClose,
   onSendMoney,
+  onPairDevice,
   onManageMember,
 }) => {
   const { t } = useTranslation(['familyWorld', 'common']);
@@ -191,6 +193,22 @@ export const MemberDetailSheet: React.FC<MemberDetailSheetProps> = ({
             >
               <CheckSquare className="w-4 h-4" />
               {t('detail.viewQuests', { defaultValue: 'View Quests' })}
+            </TactileButton>
+          )}
+
+          {member.canManage && member.role === 'child' && onPairDevice && (
+            <TactileButton
+              onClick={() => {
+                onClose();
+                onPairDevice(member.id);
+              }}
+              variant="secondary"
+              size="md"
+              fullWidth
+              className="flex items-center justify-center gap-2 font-semibold"
+            >
+              <QrCode aria-hidden="true" className="w-5 h-5" />
+              {t('detail.pairDevice')}
             </TactileButton>
           )}
 

@@ -64,6 +64,28 @@ describe('Family Page Manage Child Integration', () => {
     });
   });
 
+  it('opens the selected child QR directly from the bottom sheet', async () => {
+    const user = userEvent.setup();
+    render(<MemoryRouter><Family /></MemoryRouter>);
+    await user.click(await screen.findByRole('button', { name: /View Little Explorer/i }));
+    await user.click(screen.getByRole('button', { name: 'Connect with QR' }));
+    expect(screen.getByTestId('profile-qr')).toHaveTextContent('existing_child_device_bind/Little Explorer/child-1');
+    expect(screen.queryByTestId('manage-child-dialog')).toBeNull();
+  });
+
+  it.each([
+    { isManaged: false },
+    { hasLogin: true, loginEnabled: false },
+  ])('does not offer an invalid QR from either entry for %o', async flags => {
+    const user = userEvent.setup();
+    const store = (useStore as any)();
+    (useStore as any).mockReturnValue({ ...store, familyMembers: [mockParentUser, { ...mockChildUser, ...flags }] });
+    render(<MemoryRouter><Family /></MemoryRouter>);
+    await user.click(await screen.findByRole('button', { name: /View Little Explorer/i }));
+    expect(screen.getByRole('button', { name: /Manage child/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /QR/i })).toBeNull();
+  });
+
   it('clicking child avatar opens MemberDetailSheet and tapping Manage Member opens ManageChildDialog without navigating away', async () => {
     const user = userEvent.setup();
     await act(async () => {
