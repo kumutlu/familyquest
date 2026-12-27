@@ -45,6 +45,10 @@ vi.mock('../components/reversals/HistoryActionControl', () => ({
   HistoryActionControl: () => null,
 }));
 
+vi.mock('../components/bulletin/FamilyBulletin', () => ({
+  FamilyBulletin: () => <div data-testid="family-bulletin-mock" />,
+}));
+
 import { TaskFormModal } from '../components/forms/TaskFormModal';
 import { RewardFormModal } from '../components/forms/RewardFormModal';
 import { Rewards } from '../pages/Rewards';

@@ -15,6 +15,10 @@ vi.mock('../lib/api', () => ({
   claimChallenge: vi.fn().mockResolvedValue({}),
 }));
 
+vi.mock('../components/bulletin/FamilyBulletin', () => ({
+  FamilyBulletin: () => <section data-testid="family-bulletin-mount">Family Bulletin</section>,
+}));
+
 describe('Family Page (Wave 4 Queki v2 Living Family World)', () => {
   const mockParentUser = {
     id: 'parent-1',
@@ -102,6 +106,7 @@ describe('Family Page (Wave 4 Queki v2 Living Family World)', () => {
     expect(screen.getByRole('button', { name: /Add child/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Invite/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Family Settings/i })).toBeInTheDocument();
+    expect(screen.getByTestId('family-bulletin-mount')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Connect Child Device/i })).not.toBeInTheDocument();
   });
 
@@ -126,6 +131,7 @@ describe('Family Page (Wave 4 Queki v2 Living Family World)', () => {
     });
 
     expect(await screen.findAllByText(/Our Family/i)).toBeDefined();
+    expect(screen.getByTestId('family-bulletin-mount')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Add child/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Invite/i })).not.toBeInTheDocument();
   });

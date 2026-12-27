@@ -256,8 +256,8 @@ describe('Goals — create', () => {
       ownerId: 'parent1', amountPence: amount, createdAt: serverTimestamp(), ...over.ledger,
     });
     await setDoc(doc(db, idemPath(`goalCreate_${clientReqId}`)), {
-      operationType: 'goal_create', actorId: 'parent1', goalId, familyId: FAMILY,
-      amountPence: amount, clientReqId, status: 'completed',
+      operationType: 'goal_create', actorId: 'parent1', requestHash: 'seed-hash',
+      resultRef: goalId, goalId, amountPence: amount, clientReqId, status: 'completed',
       createdAt: serverTimestamp(), expiresAt: serverTimestamp(), ...over.idem,
     });
   };
@@ -279,8 +279,8 @@ describe('Goals — create', () => {
       ownerId: 'parent1', amountPence: amount, createdAt: serverTimestamp(), ...over.ledger,
     });
     batch.set(doc(db, idemPath(`goalCreate_${clientReqId}`)), {
-      operationType: 'goal_create', actorId: 'parent1', goalId, familyId: FAMILY,
-      amountPence: amount, clientReqId, status: 'completed',
+      operationType: 'goal_create', actorId: 'parent1', requestHash: 'seed-hash',
+      resultRef: goalId, goalId, amountPence: amount, clientReqId, status: 'completed',
       createdAt: serverTimestamp(), expiresAt: serverTimestamp(), ...over.idem,
     });
     await batch.commit();
@@ -454,8 +454,8 @@ describe('Goals — direct balance / money writes denied', () => {
         ownerId: 'parent1', amountPence: amount, createdAt: serverTimestamp(),
       });
       await setDoc(doc(db, idemPath(`goalCreate_${clientReqId}`)), {
-        operationType: 'goal_create', actorId: 'parent1', goalId, familyId: FAMILY,
-        amountPence: amount, clientReqId, status: 'completed',
+        operationType: 'goal_create', actorId: 'parent1', requestHash: 'seed-hash',
+        resultRef: goalId, goalId, amountPence: amount, clientReqId, status: 'completed',
         createdAt: serverTimestamp(), expiresAt: serverTimestamp(),
       });
     });
@@ -1219,5 +1219,438 @@ describe('Goals — BUG-022 family goal child contribution', () => {
     // Sibling cannot debit child1 wallet even with matching ledger doc.
     const sibDb = testEnv.authenticatedContext('child2').firestore();
     await assertFails(buildContributeBatch(sibDb, { childId: 'child1', actorId: 'child2', txId: 'sibWalletTx' }).commit());
+  });
+});
+
+describe('Goals — BUG-025 idempotency rules hardening', () => {
+  const validIdem = (over: Record<string, any> = {}) => ({
+    operationType: 'goal_contribution',
+    actorId: 'child1',
+    requestHash: 'hash-valid-1',
+    status: 'completed',
+    resultRef: 'contrib-1',
+    createdAt: serverTimestamp(),
+    expiresAt: serverTimestamp(),
+    ...over,
+  });
+
+  const seedManagedChild = async (childId: string, authUid: string, over: Record<string, any> = {}) => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, `users/${childId}`), {
+        familyId: FAMILY,
+        role: 'child',
+        displayName: 'Managed Kid',
+        isManaged: true,
+        authUid,
+        hasLogin: true,
+        loginEnabled: true,
+        requiresPasswordChange: false,
+        rewardPoints: 1000,
+        ...over,
+      });
+    });
+  };
+
+  it('40. unauthenticated caller denied creating idempotency doc', async () => {
+    const db = testEnv.unauthenticatedContext().firestore();
+    await assertFails(setDoc(doc(db, idemPath('unauthKey')), validIdem({ actorId: 'child1' })));
+  });
+
+  it('41. cross-family caller (Family B parent and child) denied creating idempotency doc in Family A', async () => {
+    const parentB = testEnv.authenticatedContext('parent2').firestore();
+    await assertFails(setDoc(doc(parentB, idemPath('crossParentKey')), validIdem({ actorId: 'parent2' })));
+    const childB = testEnv.authenticatedContext('child3').firestore();
+    await assertFails(setDoc(doc(childB, idemPath('crossChildKey')), validIdem({ actorId: 'child3' })));
+  });
+
+  it('42. archived, removed, deleted, disabled-login (regular & managed), and requiresPasswordChange child denied', async () => {
+    await seedManagedChild('mcArch2', 'auth-arch2', { lifecycle: 'archived' });
+    await seedManagedChild('mcRem2', 'auth-rem2', { lifecycle: 'removed' });
+    await seedManagedChild('mcDel2', 'auth-del2', { status: 'deleted' });
+    await seedManagedChild('mcDis2', 'auth-dis2', { hasLogin: true, loginEnabled: false });
+    await seedManagedChild('mcPw2', 'auth-pw2', { requiresPasswordChange: true });
+
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'users/regArch2'), { familyId: FAMILY, role: 'child', displayName: 'Arch', lifecycle: 'archived' });
+      await setDoc(doc(db, 'users/regRem2'), { familyId: FAMILY, role: 'child', displayName: 'Rem', lifecycle: 'removed' });
+      await setDoc(doc(db, 'users/regDel2'), { familyId: FAMILY, role: 'child', displayName: 'Del', status: 'deleted' });
+      await setDoc(doc(db, 'users/regDis2'), { familyId: FAMILY, role: 'child', displayName: 'Dis', hasLogin: true, loginEnabled: false });
+      await setDoc(doc(db, 'users/parArch2'), { familyId: FAMILY, role: 'parent', displayName: 'ParArch', lifecycle: 'archived' });
+    });
+
+    const cases = [
+      { uid: 'auth-arch2', actorId: 'mcArch2', claims: { role: 'child', managedChild: true, childId: 'mcArch2', familyId: FAMILY } },
+      { uid: 'auth-rem2', actorId: 'mcRem2', claims: { role: 'child', managedChild: true, childId: 'mcRem2', familyId: FAMILY } },
+      { uid: 'auth-del2', actorId: 'mcDel2', claims: { role: 'child', managedChild: true, childId: 'mcDel2', familyId: FAMILY } },
+      { uid: 'auth-dis2', actorId: 'mcDis2', claims: { role: 'child', managedChild: true, childId: 'mcDis2', familyId: FAMILY } },
+      { uid: 'auth-pw2', actorId: 'mcPw2', claims: { role: 'child', managedChild: true, childId: 'mcPw2', familyId: FAMILY } },
+      { uid: 'regArch2', actorId: 'regArch2', claims: undefined },
+      { uid: 'regRem2', actorId: 'regRem2', claims: undefined },
+      { uid: 'regDel2', actorId: 'regDel2', claims: undefined },
+      { uid: 'regDis2', actorId: 'regDis2', claims: undefined },
+      { uid: 'parArch2', actorId: 'parArch2', claims: undefined },
+    ];
+
+    for (const c of cases) {
+      const db = (c.claims
+        ? testEnv.authenticatedContext(c.uid, c.claims)
+        : testEnv.authenticatedContext(c.uid)).firestore();
+      await assertFails(setDoc(doc(db, idemPath(`inactive_${c.actorId}`)), validIdem({ actorId: c.actorId })));
+    }
+  });
+
+  it('43. forged actorId (actorId != authProfileId()) denied', async () => {
+    const db = testEnv.authenticatedContext('child1').firestore();
+    await assertFails(setDoc(doc(db, idemPath('forgedActor1')), validIdem({ actorId: 'parent1' })));
+    const pdb = testEnv.authenticatedContext('parent1').firestore();
+    await assertFails(setDoc(doc(pdb, idemPath('forgedActor2')), validIdem({ actorId: 'child1' })));
+  });
+
+  it('44. child denied creating all parent-only operationType values', async () => {
+    const parentOnlyOps = [
+      'goal_parent_contribution',
+      'goal_match_approve',
+      'goal_deleted',
+      'goal_purchased',
+      'goal_match_proposal',
+      'goal_returned',
+      'goal_cancelled',
+      'goal_withdrawal_approve',
+    ];
+    const db = testEnv.authenticatedContext('child1').firestore();
+    for (const op of parentOnlyOps) {
+      await assertFails(setDoc(doc(db, idemPath(`childOp_${op}`)), validIdem({ operationType: op, actorId: 'child1' })));
+    }
+  });
+
+  it('45. extra unallowed fields, malformed/empty requestHash/resultRef, negative amountPence, and unknown op denied', async () => {
+    const db = testEnv.authenticatedContext('parent1').firestore();
+    await assertFails(setDoc(doc(db, idemPath('extraField')), validIdem({ actorId: 'parent1', extraEvil: true })));
+    await assertFails(setDoc(doc(db, idemPath('emptyHash')), validIdem({ actorId: 'parent1', requestHash: '' })));
+    await assertFails(setDoc(doc(db, idemPath('emptyResult')), validIdem({ actorId: 'parent1', resultRef: '' })));
+    await assertFails(setDoc(doc(db, idemPath('longHash')), validIdem({ actorId: 'parent1', requestHash: 'x'.repeat(129) })));
+    await assertFails(setDoc(doc(db, idemPath('longResult')), validIdem({ actorId: 'parent1', resultRef: 'x'.repeat(257) })));
+    await assertFails(setDoc(doc(db, idemPath('badAmtType')), validIdem({ actorId: 'parent1', amountPence: '100' })));
+    await assertFails(setDoc(doc(db, idemPath('negAmt')), validIdem({ actorId: 'parent1', amountPence: -5 })));
+    await assertFails(setDoc(doc(db, idemPath('unknownOp')), validIdem({ actorId: 'parent1', operationType: 'goalContribution' })));
+    await assertFails(setDoc(doc(db, idemPath('x'.repeat(201))), validIdem({ actorId: 'parent1' })));
+  });
+
+  it('46. family deleting freeze denies idempotency create', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), `families/${FAMILY}`), { lifecycleState: 'deleting' });
+    });
+    const db = testEnv.authenticatedContext('parent1').firestore();
+    await assertFails(setDoc(doc(db, idemPath('deletingKey')), validIdem({ actorId: 'parent1', operationType: 'goal_parent_contribution' })));
+  });
+
+  it('47. legitimate parent, regular child, and managed child member ops & full theme_purchase batch succeed', async () => {
+    // Seed rewardPoints for regular and managed child.
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'users/child1'), { rewardPoints: 1000 });
+    });
+    await seedManagedChild('mchildTheme', 'auth-mchild-theme');
+
+    // Parent parent-only op succeeds
+    const pdb = testEnv.authenticatedContext('parent1').firestore();
+    await assertSucceeds(setDoc(doc(pdb, idemPath('pOp1')), validIdem({
+      operationType: 'goal_parent_contribution', actorId: 'parent1', goalId: 'goalFam', amountPence: 500,
+    })));
+
+    // Regular child full atomic theme_purchase batch (including idempotency + feed)
+    const cdb = testEnv.authenticatedContext('child1').firestore();
+    const regBatch = cdb.batch();
+    regBatch.update(doc(cdb, 'users/child1'), { rewardPoints: 500, lastThemePurchaseId: 'space' });
+    regBatch.set(doc(cdb, `families/${FAMILY}/themes/space/purchases/child1`), {
+      shopItemId: 'space', childId: 'child1', familyId: FAMILY, themeId: 'theme.shop.space',
+      costPoints: 500, source: 'points', purchasedAt: serverTimestamp(), actorId: 'child1',
+    });
+    regBatch.set(doc(cdb, `families/${FAMILY}/users/child1/theme_purchases/space`), {
+      shopItemId: 'space', themeId: 'theme.shop.space', costPoints: 500, purchasedAt: serverTimestamp(),
+    });
+    regBatch.set(doc(cdb, idemPath('theme_purchase:child1:space')), validIdem({
+      operationType: 'theme_purchase',
+      actorId: 'child1',
+      resultRef: `families/${FAMILY}/themes/space/purchases/child1`,
+    }));
+    regBatch.set(doc(cdb, `families/${FAMILY}/feed/themeFeed1`), {
+      actorId: 'child1', type: 'custom', text: 'Space Explorer · Theme purchase · −500 points', timestamp: serverTimestamp(),
+    });
+    await assertSucceeds(regBatch.commit());
+
+    // Managed child full atomic theme_purchase batch (including idempotency + feed)
+    const mdb = testEnv.authenticatedContext('auth-mchild-theme', {
+      role: 'child', managedChild: true, childId: 'mchildTheme', familyId: FAMILY,
+    }).firestore();
+    const mcBatch = mdb.batch();
+    mcBatch.update(doc(mdb, 'users/mchildTheme'), { rewardPoints: 500, lastThemePurchaseId: 'space' });
+    mcBatch.set(doc(mdb, `families/${FAMILY}/themes/space/purchases/mchildTheme`), {
+      shopItemId: 'space', childId: 'mchildTheme', familyId: FAMILY, themeId: 'theme.shop.space',
+      costPoints: 500, source: 'points', purchasedAt: serverTimestamp(), actorId: 'mchildTheme',
+    });
+    mcBatch.set(doc(mdb, `families/${FAMILY}/users/mchildTheme/theme_purchases/space`), {
+      shopItemId: 'space', themeId: 'theme.shop.space', costPoints: 500, purchasedAt: serverTimestamp(),
+    });
+    mcBatch.set(doc(mdb, idemPath('theme_purchase:mchildTheme:space')), validIdem({
+      operationType: 'theme_purchase',
+      actorId: 'mchildTheme',
+      resultRef: `families/${FAMILY}/themes/space/purchases/mchildTheme`,
+    }));
+    mcBatch.set(doc(mdb, `families/${FAMILY}/feed/themeFeedMc1`), {
+      actorId: 'mchildTheme', type: 'custom', text: 'Space Explorer · Theme purchase · −500 points', timestamp: serverTimestamp(),
+    });
+    await assertSucceeds(mcBatch.commit());
+  });
+});
+
+describe('Goals — BUG-026 manual goal matching child proposal', () => {
+  const manualGoalId = 'goalFamManual';
+  const autoGoalId = 'goalFamAuto';
+
+  const seedManualAndAutoGoals = async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, goalPath(manualGoalId)), {
+        goalId: manualGoalId, title: 'Manual Holiday', kind: 'family',
+        targetAmountPence: 5000, currentAmountPence: 0, currency: 'GBP',
+        status: 'active', matching: { mode: 'manual', perX: 100, matchY: 50 },
+        createdBy: 'parent1', createdAt: serverTimestamp(), version: 1,
+      });
+      await setDoc(doc(db, goalPath(autoGoalId)), {
+        goalId: autoGoalId, title: 'Auto Holiday', kind: 'family',
+        targetAmountPence: 5000, currentAmountPence: 0, currency: 'GBP',
+        status: 'active', matching: { mode: 'auto', perX: 100, matchY: 50 },
+        createdBy: 'parent1', createdAt: serverTimestamp(), version: 1,
+      });
+    });
+  };
+
+  const buildManualContributeBatch = (
+    db: any,
+    {
+      goalId = manualGoalId,
+      childId,
+      actorId = childId,
+      amountPence = 200,
+      proposedMatchAmountPence = 100,
+      proposalStatus = 'proposed',
+      oldWalletBalance = 1000,
+      oldGoalAmount = 0,
+      txId = 'manTx1',
+      contribId = 'manC1',
+      ledgerId = 'manL1',
+      proposalId = 'manP1',
+      notifId = 'manN1',
+      idemKey = 'goalContribution_manual_req1',
+      includeContribution = true,
+    }: {
+      goalId?: string;
+      childId: string;
+      actorId?: string;
+      amountPence?: number;
+      proposedMatchAmountPence?: number;
+      proposalStatus?: string;
+      oldWalletBalance?: number;
+      oldGoalAmount?: number;
+      txId?: string;
+      contribId?: string;
+      ledgerId?: string;
+      proposalId?: string;
+      notifId?: string;
+      idemKey?: string;
+      includeContribution?: boolean;
+    },
+  ) => {
+    const batch = db.batch();
+    if (includeContribution) {
+      batch.update(doc(db, `families/${FAMILY}/wallets/${childId}`), {
+        balance: oldWalletBalance - amountPence,
+        lastGoalTxId: txId,
+      });
+      batch.update(doc(db, goalPath(goalId)), {
+        currentAmountPence: oldGoalAmount + amountPence,
+      });
+      batch.set(doc(db, `families/${FAMILY}/wallet_transactions/${txId}`), {
+        type: 'goal_contribution',
+        childId,
+        goalId,
+        amount: -amountPence,
+        familyId: FAMILY,
+        sourceId: txId,
+        status: 'completed',
+        timestamp: serverTimestamp(),
+        createdAt: serverTimestamp(),
+      });
+      batch.set(doc(db, contribPath(goalId, contribId)), {
+        contribId,
+        goalId,
+        type: 'child_contribution',
+        ownerType: 'child',
+        ownerId: childId,
+        amountPence,
+        matchPence: 0,
+        status: 'applied',
+        walletTxId: txId,
+        createdBy: actorId,
+        createdAt: serverTimestamp(),
+      });
+      batch.set(doc(db, ledgerPath(goalId, ledgerId)), {
+        entryId: ledgerId,
+        goalId,
+        type: 'child_contribution',
+        amountPence,
+        ownerId: childId,
+        createdAt: serverTimestamp(),
+      });
+      batch.set(doc(db, `families/${FAMILY}/notifications/${notifId}`), {
+        familyId: FAMILY,
+        type: 'task_submitted',
+        actorId,
+        recipientIds: ['parent1', 'owner1'],
+        title: 'Goal contribution',
+        body: `${amountPence} pence contributed`,
+        entityType: 'goal_contribution',
+        entityId: contribId,
+        actionUrl: '/goals',
+        dedupeKey: notifId,
+        metadata: {},
+        createdAt: serverTimestamp(),
+      });
+      batch.set(doc(db, idemPath(idemKey)), {
+        operationType: 'goal_contribution',
+        actorId,
+        requestHash: 'hash-man-1',
+        status: 'completed',
+        resultRef: contribId,
+        createdAt: serverTimestamp(),
+        expiresAt: serverTimestamp(),
+      });
+    }
+    // Exact shape written by applyGoalContribution (no createdBy field).
+    batch.set(doc(db, proposalPath(goalId, proposalId)), {
+      proposalId,
+      goalId,
+      sourceContributionId: contribId,
+      proposedMatchAmountPence,
+      status: proposalStatus,
+      createdAt: serverTimestamp(),
+    });
+    return batch;
+  };
+
+  it('48. active regular child commits full atomic contributeToGoal batch on manual-match family goal', async () => {
+    await seedManualAndAutoGoals();
+    const db = testEnv.authenticatedContext('child1').firestore();
+    await assertSucceeds(buildManualContributeBatch(db, { childId: 'child1' }).commit());
+  });
+
+  it('49. active managed-child custom token commits full atomic contributeToGoal batch on manual-match family goal', async () => {
+    await seedManualAndAutoGoals();
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'users/mcMan1'), {
+        familyId: FAMILY,
+        role: 'child',
+        displayName: 'Managed Manual Kid',
+        isManaged: true,
+        authUid: 'auth-mcMan1',
+        hasLogin: true,
+        loginEnabled: true,
+        requiresPasswordChange: false,
+      });
+      await setDoc(doc(db, `families/${FAMILY}/wallets/mcMan1`), { balance: 1000 });
+    });
+    const db = testEnv.authenticatedContext('auth-mcMan1', {
+      role: 'child', managedChild: true, childId: 'mcMan1', familyId: FAMILY,
+    }).firestore();
+    await assertSucceeds(buildManualContributeBatch(db, {
+      childId: 'mcMan1', txId: 'mcManTx1', contribId: 'mcManC1', ledgerId: 'mcManL1',
+      proposalId: 'mcManP1', notifId: 'mcManN1', idemKey: 'goalContribution_mcMan_req1',
+    }).commit());
+  });
+
+  it('50. child CANNOT create standalone match_proposals doc (no atomic contribution or replaying existing contribution)', async () => {
+    await seedManualAndAutoGoals();
+    const db = testEnv.authenticatedContext('child1').firestore();
+    // No contribution at all
+    await assertFails(buildManualContributeBatch(db, {
+      childId: 'child1', includeContribution: false, contribId: 'nonexistentC', proposalId: 'standaloneP1',
+    }).commit());
+    // Replaying an already-existing contribution doc
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), contribPath(manualGoalId, 'preexistingC1')), {
+        contribId: 'preexistingC1', goalId: manualGoalId, type: 'child_contribution',
+        ownerType: 'child', ownerId: 'child1', amountPence: 200, status: 'applied', createdAt: serverTimestamp(),
+      });
+    });
+    await assertFails(buildManualContributeBatch(db, {
+      childId: 'child1', includeContribution: false, contribId: 'preexistingC1', proposalId: 'replayP1',
+    }).commit());
+  });
+
+  it('51. child CANNOT create match_proposals doc on goal with matching.mode == none or auto', async () => {
+    await seedManualAndAutoGoals();
+    const db = testEnv.authenticatedContext('child1').firestore();
+    await assertFails(buildManualContributeBatch(db, {
+      goalId: 'goalFam', childId: 'child1', txId: 'noneTx1', contribId: 'noneC1',
+      ledgerId: 'noneL1', proposalId: 'noneP1', notifId: 'noneN1', idemKey: 'none_idem1',
+    }).commit());
+    await assertFails(buildManualContributeBatch(db, {
+      goalId: autoGoalId, childId: 'child1', txId: 'autoTx1', contribId: 'autoC1',
+      ledgerId: 'autoL1', proposalId: 'autoP1', notifId: 'autoN1', idemKey: 'auto_idem1',
+    }).commit());
+  });
+
+  it('52. child CANNOT create match_proposals doc with status approved or non-positive match amount', async () => {
+    await seedManualAndAutoGoals();
+    const db = testEnv.authenticatedContext('child1').firestore();
+    await assertFails(buildManualContributeBatch(db, {
+      childId: 'child1', proposalStatus: 'approved', proposalId: 'approvedP1',
+    }).commit());
+    await assertFails(buildManualContributeBatch(db, {
+      childId: 'child1', proposedMatchAmountPence: 0, proposalId: 'zeroP1',
+    }).commit());
+    await assertFails(buildManualContributeBatch(db, {
+      childId: 'child1', proposedMatchAmountPence: -50, proposalId: 'negP1',
+    }).commit());
+  });
+
+  it('53. child CANNOT update, approve, or reject any match_proposals doc', async () => {
+    await seedManualAndAutoGoals();
+    const cdb = testEnv.authenticatedContext('child1').firestore();
+    await assertSucceeds(buildManualContributeBatch(cdb, { childId: 'child1', proposalId: 'childOwnedProp' }).commit());
+    await assertFails(updateDoc(doc(cdb, proposalPath(manualGoalId, 'childOwnedProp')), {
+      status: 'approved', reviewedBy: 'child1', reviewedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(cdb, proposalPath(manualGoalId, 'childOwnedProp')), {
+      status: 'rejected', reviewedBy: 'child1', reviewedAt: serverTimestamp(),
+    }));
+  });
+
+  it('54. parent CAN approve and reject a child-created proposed match proposal; double-approve is denied', async () => {
+    await seedManualAndAutoGoals();
+    const cdb = testEnv.authenticatedContext('child1').firestore();
+    await assertSucceeds(buildManualContributeBatch(cdb, {
+      childId: 'child1', proposalId: 'propToApprove', txId: 'tA1', contribId: 'cA1', ledgerId: 'lA1', notifId: 'nA1', idemKey: 'iA1',
+    }).commit());
+    await assertSucceeds(buildManualContributeBatch(cdb, {
+      childId: 'child1', proposalId: 'propToReject', oldWalletBalance: 800, oldGoalAmount: 200, txId: 'tR1', contribId: 'cR1', ledgerId: 'lR1', notifId: 'nR1', idemKey: 'iR1',
+    }).commit());
+
+    const pdb = testEnv.authenticatedContext('parent1').firestore();
+    // Approve first proposal
+    await assertSucceeds(updateDoc(doc(pdb, proposalPath(manualGoalId, 'propToApprove')), {
+      status: 'approved', reviewedBy: 'parent1', reviewedByName: 'P1', reviewedAt: serverTimestamp(),
+    }));
+    // Double-approve denied (old.status is now 'approved', not 'proposed')
+    await assertFails(updateDoc(doc(pdb, proposalPath(manualGoalId, 'propToApprove')), {
+      status: 'approved', reviewedBy: 'parent1', reviewedByName: 'P1', reviewedAt: serverTimestamp(),
+    }));
+    // Reject second proposal
+    await assertSucceeds(updateDoc(doc(pdb, proposalPath(manualGoalId, 'propToReject')), {
+      status: 'rejected', reviewedBy: 'parent1', reviewedByName: 'P1', reviewedAt: serverTimestamp(),
+    }));
   });
 });

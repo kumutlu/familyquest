@@ -1239,9 +1239,10 @@ service cloud.firestore {
     //  - Financial balance changes only occur in the exact trusted transaction
     //    shapes implemented in Phase 1 (see api.ts).
     //  - Contributions and goal_ledger entries are create-only and immutable.
-    //  - Idempotency operation documents are NOT client-writable. They are written
-    //    only by the trusted backend transaction (Admin SDK / server context) and
-    //    are never creatable, readable, updatable, or deletable by any client.
+    //  - Idempotency operation documents are create-only, written atomically by
+    //    active same-family client transactions (with actorId, closed schema,
+    //    bounded types, server timestamps, and role-gated operationType); updates
+    //    and deletes are always denied.
     //  - Cross-family access is always denied (familyId scoping + isFamilyMember).
     //  - reached -> active only via the trusted withdrawal transaction shape; an
     //    isolated parent write that decreases the goal balance without the full
@@ -1622,13 +1623,29 @@ service cloud.firestore {
     function isValidMatchProposalCreate(familyId, goalId) {
       let data = request.resource.data;
       let requiredKeys = ['proposalId', 'goalId', 'sourceContributionId', 'proposedMatchAmountPence', 'status', 'createdAt'];
-      return data.keys().hasAll(requiredKeys)
+      let goalPath = /databases/$(database)/documents/families/$(familyId)/savings_goals/$(goalId);
+      let contribPath = /databases/$(database)/documents/families/$(familyId)/savings_goals/$(goalId)/contributions/$(data.get('sourceContributionId', ''));
+      let shapeOk = isAuthenticated()
+        && data.keys().hasAll(requiredKeys)
         && data.keys().hasOnly(['proposalId', 'goalId', 'sourceContributionId', 'proposedMatchAmountPence', 'status', 'createdBy', 'createdAt'])
+        && data.proposalId is string && data.proposalId.size() > 0 && data.proposalId.size() <= 128
         && data.goalId == goalId
+        && data.sourceContributionId is string && data.sourceContributionId.size() > 0 && data.sourceContributionId.size() <= 128
         && data.status == 'proposed'
-        && data.proposedMatchAmountPence is int && data.proposedMatchAmountPence >= 0
-        && data.createdAt == request.time
-        && isParent(familyId);
+        && data.proposedMatchAmountPence is int
+        && (!('createdBy' in data) || data.createdBy == authProfileId())
+        && data.createdAt == request.time;
+      return shapeOk && (
+        (data.proposedMatchAmountPence >= 0 && isParent(familyId))
+        || (data.proposedMatchAmountPence > 0
+            && isActiveGoalContributor(familyId)
+            && exists(goalPath)
+            && get(goalPath).data.get('matching', {}).get('mode', 'none') == 'manual'
+            && !exists(contribPath)
+            && existsAfter(contribPath)
+            && getAfter(contribPath).data.ownerId == authProfileId()
+            && getAfter(contribPath).data.type == 'child_contribution')
+      );
     }
 
     function isValidMatchProposalUpdate(familyId) {
@@ -1678,24 +1695,33 @@ service cloud.firestore {
     }
 
     // Idempotency operation documents (families/{familyId}/idempotency/{operationKey}).
-    // Written ONLY by the trusted backend transaction (Admin SDK / server context)
-    // as part of an atomic money-moving operation. NEVER client-writable: no client
-    // (parent, owner, or child) may create, read, update, or delete them. The match
-    // block below denies ALL client access, which denies an isolated forged
-    // "completed" operation document. This helper documents the exact trusted shape
-    // for reference (used server-side, not by client rules) so the rule and the API
-    // cannot drift.
+    // Written atomically by client SDK transactions via writeIdempotency()
+    // (src/lib/api.ts) to enforce replay safety on goal and theme-purchase
+    // mutations. Create requires an active same-family member
+    // (isActiveGoalContributor), actorId == authProfileId(), a closed field
+    // allowlist with bounded types, server timestamps, and a role-appropriate
+    // operationType (parent-only operations require isParentRaw). Reads are
+    // family-scoped for replay detection; updates and deletes are always denied.
     function isValidIdempotencyOperation(familyId, operationKey) {
       let data = request.resource.data;
-      // Lean shape check kept minimal to fit the multi-write Goals transaction
-      // under the 1000-expression limit. Regex matches() is avoided (very
-      // expensive in the rules expression budget); the operationType allow-list
-      // uses `in` (cheap) and denies the colon-form forged doc from the
-      // anti-forgery test (operationType "goalContribution" != "goal_contribution").
-      return data.operationType in ['goal_create', 'goal_contribution', 'goal_contribution_request', 'goal_parent_contribution', 'goal_withdrawal_request', 'goal_withdrawal_approve', 'goal_purchased', 'goal_returned', 'goal_cancelled', 'goal_deleted', 'goal_match_proposal', 'goal_match_approve', 'theme_purchase']
+      let op = data.get('operationType', '');
+      let isMemberOp = op in ['goal_create', 'goal_contribution', 'goal_contribution_request', 'goal_withdrawal_request', 'theme_purchase'];
+      let isParentOp = op in ['goal_parent_contribution', 'goal_withdrawal_approve', 'goal_purchased', 'goal_returned', 'goal_cancelled', 'goal_deleted', 'goal_match_proposal', 'goal_match_approve'];
+      return isAuthenticated()
+        && operationKey is string && operationKey.size() > 0 && operationKey.size() <= 200
+        && data.keys().hasAll(['operationType', 'actorId', 'requestHash', 'status', 'resultRef', 'createdAt', 'expiresAt'])
+        && data.keys().hasOnly(['operationType', 'actorId', 'requestHash', 'status', 'resultRef', 'goalId', 'amountPence', 'clientReqId', 'createdAt', 'expiresAt'])
+        && data.actorId == authProfileId()
         && data.status == 'completed'
         && data.createdAt == request.time
-        && data.expiresAt == request.time;
+        && data.expiresAt == request.time
+        && data.requestHash is string && data.requestHash.size() > 0 && data.requestHash.size() <= 128
+        && data.resultRef is string && data.resultRef.size() > 0 && data.resultRef.size() <= 256
+        && (!('goalId' in data) || (data.goalId is string && data.goalId.size() > 0 && data.goalId.size() <= 128))
+        && (!('clientReqId' in data) || (data.clientReqId is string && data.clientReqId.size() > 0 && data.clientReqId.size() <= 128))
+        && (!('amountPence' in data) || (data.amountPence is int && data.amountPence >= 0))
+        && (isMemberOp || (isParentOp && isParentRaw(familyId)))
+        && isActiveGoalContributor(familyId);
     }
 
     // =========================================================================
@@ -2629,7 +2655,7 @@ service cloud.firestore {
 
         match /match_proposals/{proposalId} {
           allow read: if isFamilyMember(familyId);
-          allow create: if isFamilyMember(familyId) && isValidMatchProposalCreate(familyId, goalId);
+          allow create: if isValidMatchProposalCreate(familyId, goalId);
           allow update: if isValidMatchProposalUpdate(familyId);
           allow delete: if false;
         }
@@ -2641,14 +2667,13 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // Idempotency operation documents. Written by the trusted goal transaction
-      // (client SDK runTransaction) using the EXACT shape validated by
-      // isValidIdempotencyOperation. Clients may ONLY create a document that
-      // matches the trusted shape exactly (operationType in the underscore
-      // allow-list, valid key prefix, all required fields, server timestamps).
-      // A forged doc using the colon form for operationType (anti-forgery test)
-      // is rejected. Reads are permitted for family members (replay detection);
-      // update/delete remain denied.
+      // Idempotency operation documents. Written atomically by active
+      // same-family client transactions via writeIdempotency() (src/lib/api.ts).
+      // Create is strictly gated by isValidIdempotencyOperation: active family
+      // membership, actorId == authProfileId(), closed field allowlist with
+      // bounded types, server timestamps, and role-appropriate operationType.
+      // Reads are permitted for family members (replay detection); update and
+      // delete are always denied.
       match /idempotency/{operationKey} {
         allow read: if isFamilyMember(familyId);
         allow create: if isValidIdempotencyOperation(familyId, operationKey);

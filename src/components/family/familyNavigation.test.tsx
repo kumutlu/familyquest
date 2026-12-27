@@ -58,6 +58,10 @@ vi.mock('../../lib/pushNotifications', () => ({
   initForegroundMessaging: vi.fn(async () => {}),
 }));
 
+vi.mock('../bulletin/FamilyBulletin', () => ({
+  FamilyBulletin: () => <div data-testid="family-bulletin-mock" />,
+}));
+
 describe('Manage Family Route & Navigation Regression', () => {
   beforeEach(async () => {
     localStorage.clear();

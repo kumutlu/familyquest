@@ -14,6 +14,7 @@ import { CreateChildLoginDialog } from '../components/family/CreateChildLoginDia
 import { Toast, type ToastData } from '../components/ui/Toast';
 import { AddChildModal } from '../components/family/AddChildModal';
 import { ManageChildDialog } from '../components/family/ManageChildDialog';
+import { FamilyBulletin } from '../components/bulletin/FamilyBulletin';
 import { InviteMemberCard } from '../components/dashboard/InviteMemberCard';
 import { Button } from '../components/ui/Button';
 import { Plus, UserPlus, Settings } from 'lucide-react';
@@ -208,6 +209,9 @@ export function Family() {
           }
         }}
       />
+
+      {/* Family Bulletin — restored Queki v2 entry point (parents create/edit/archive/delete; children read & mark read) */}
+      <FamilyBulletin />
 
       {/* Create Challenge Modal */}
       {isChallengeModalOpen && (

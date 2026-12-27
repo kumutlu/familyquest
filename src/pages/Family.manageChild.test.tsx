@@ -16,6 +16,10 @@ vi.mock('../lib/api', () => ({
   claimChallenge: vi.fn().mockResolvedValue({}),
 }));
 
+vi.mock('../components/bulletin/FamilyBulletin', () => ({
+  FamilyBulletin: () => null,
+}));
+
 vi.mock('../components/family/ManageChildDialog', () => ({
   ManageChildDialog: ({ member, onClose }: any) => (
     <div data-testid="manage-child-dialog" data-child-id={member.id}>

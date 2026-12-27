@@ -6,6 +6,7 @@
 
 import { useState, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import { useStore } from '../../store/useStore';
 import {
   filterTransactions,
@@ -146,7 +147,28 @@ export function TransactionHistoryScreen() {
     bootstrapStatus,
     featureErrors,
     retryBootstrap,
-  } = useStore();
+  } = useStore(useShallow(state => ({
+    currentUser: state.currentUser,
+    walletTransactions: state.walletTransactions,
+    transferRequests: state.transferRequests,
+    moneyRequests: state.moneyRequests,
+    petboxRequests: state.petboxRequests,
+    reversals: state.reversals,
+    familyMembers: state.familyMembers,
+    familyData: state.familyData,
+    savingsGoals: state.savingsGoals,
+    rewards: state.rewards,
+    funds: state.funds,
+    goalLedger: state.goalLedger,
+    redemptions: state.redemptions,
+    themePurchases: state.themePurchases,
+    behaviourEvents: state.behaviourEvents,
+    loading: state.loading,
+    bootstrapError: state.bootstrapError,
+    bootstrapStatus: state.bootstrapStatus,
+    featureErrors: state.featureErrors,
+    retryBootstrap: state.retryBootstrap,
+  })));
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilters, setActiveFilters] = useState<TransactionFilter[]>(['all']);
@@ -211,7 +233,7 @@ export function TransactionHistoryScreen() {
   const fundResolver = useCallback((id: string) => fundMap.get(id), [fundMap]);
 
   const allEvents = useMemo(() => {
-    const events = adaptHumanReadableFamilyEvents({
+    return adaptHumanReadableFamilyEvents({
       walletTransactions,
       reversals,
       goalLedger,
@@ -232,26 +254,6 @@ export function TransactionHistoryScreen() {
         t: transactionT,
       },
     });
-    return events.map(event => ({
-      ...event,
-      transaction: {
-        ...event.transaction,
-        searchText: [
-          event.transaction.searchText,
-          event.subject?.name,
-          event.actor?.name,
-          event.approver?.name,
-          event.reverser?.name,
-          event.from?.name,
-          event.to?.name,
-          event.rewardTitle,
-          event.goalTitle,
-          event.fundName,
-          event.note,
-        ].filter((value): value is string => typeof value === 'string' && value.length > 0)
-          .join(' ').toLocaleLowerCase(),
-      },
-    }));
   }, [
     walletTransactions,
     reversals,
@@ -276,6 +278,30 @@ export function TransactionHistoryScreen() {
     () => allEvents.map(event => event.transaction),
     [allEvents],
   );
+
+  // Build lowercased search index lazily only when a search query is active
+  // so initial render of 1,500–5,000+ rows skips redundant string allocations.
+  const hasSearchQuery = searchQuery.trim().length > 0;
+  const searchableTransactions = useMemo(() => {
+    if (!hasSearchQuery) return allTransactions;
+    return allEvents.map(event => ({
+      ...event.transaction,
+      searchText: [
+        event.transaction.searchText,
+        event.subject?.name,
+        event.actor?.name,
+        event.approver?.name,
+        event.reverser?.name,
+        event.from?.name,
+        event.to?.name,
+        event.rewardTitle,
+        event.goalTitle,
+        event.fundName,
+        event.note,
+      ].filter((value): value is string => typeof value === 'string' && value.length > 0)
+        .join(' ').toLocaleLowerCase(),
+    }));
+  }, [allEvents, allTransactions, hasSearchQuery]);
 
   const eventByTransactionId = useMemo(
     () => new Map<string, HumanReadableFamilyEvent>(allEvents.map(event => [event.transaction.id, event])),
@@ -310,8 +336,9 @@ export function TransactionHistoryScreen() {
 
   // Apply search
   const searchedTransactions = useMemo(() => {
-    return searchTransactions(allTransactions, searchQuery);
-  }, [allTransactions, searchQuery]);
+    if (!hasSearchQuery) return allTransactions;
+    return searchTransactions(searchableTransactions, searchQuery);
+  }, [allTransactions, searchableTransactions, hasSearchQuery, searchQuery]);
 
   // Apply filters
   const filteredTransactions = useMemo(() => {

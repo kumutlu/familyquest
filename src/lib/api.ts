@@ -282,43 +282,57 @@ export const createFamilyAndParent = async (uid: string, _name: string, familyNa
   // call so we can return it instead of creating a second family.
   let idempotentResult: { familyId: string; inviteCode: string; user: any } | null = null;
 
-  await runTransaction(db, async (transaction) => {
-    const userDoc = await transaction.get(userRef);
-    if (!userDoc.exists()) throw new Error('User not found');
-    const userData = userDoc.data() as { familyId?: string; role?: string; inviteCode?: string } | undefined;
-    // Idempotent: if the family was already created (e.g. a refresh or effect
-    // replay during setup re-issued this call), return the existing family
-    // rather than throwing "User already has a family" or creating a duplicate.
-    // This keeps onboarding exactly-once even when the client re-issues the call.
-    if (userData && 'familyId' in userData && userData.familyId) {
-      idempotentResult = {
-        familyId: userData.familyId,
-        inviteCode: userData.inviteCode ?? inviteCode,
-        user: { id: userDoc.id, ...userData },
-      };
-      return;
-    }
-    if (userData?.role !== 'parent') {
-      throw new Error('User is not in parent state for bootstrap');
-    }
+  const runBootstrapTransaction = () =>
+    runTransaction(db, async (transaction) => {
+      const userDoc = await transaction.get(userRef);
+      if (!userDoc.exists()) throw new Error('User not found');
+      const userData = userDoc.data() as { familyId?: string; role?: string; inviteCode?: string } | undefined;
+      // Idempotent: if the family was already created (e.g. a refresh or effect
+      // replay during setup re-issued this call), return the existing family
+      // rather than throwing "User already has a family" or creating a duplicate.
+      // This keeps onboarding exactly-once even when the client re-issues the call.
+      if (userData && 'familyId' in userData && userData.familyId) {
+        idempotentResult = {
+          familyId: userData.familyId,
+          inviteCode: userData.inviteCode ?? inviteCode,
+          user: { id: userDoc.id, ...userData },
+        };
+        return;
+      }
+      if (userData?.role !== 'parent') {
+        throw new Error('User is not in parent state for bootstrap');
+      }
 
-    transaction.set(familyRef, {
-      name: familyName,
-      inviteCode,
-      ownerId: uid,
-      createdBy: uid,
-      createdAt: serverTimestamp(),
-      // Every family is gamification-ready from the instant it exists. Without
-      // this the Cloud Function processor sees the default `inactive` state and
-      // returns `ignored`, so no task completion ever awards points.
-      // cutoverAt == creation time, so no completion can predate the cutover.
-      gamificationMigration: buildInitialGamificationMigration(serverTimestamp()),
+      transaction.set(familyRef, {
+        name: familyName,
+        inviteCode,
+        ownerId: uid,
+        createdBy: uid,
+        createdAt: serverTimestamp(),
+        // Every family is gamification-ready from the instant it exists. Without
+        // this the Cloud Function processor sees the default `inactive` state and
+        // returns `ignored`, so no task completion ever awards points.
+        // cutoverAt == creation time, so no completion can predate the cutover.
+        gamificationMigration: buildInitialGamificationMigration(serverTimestamp()),
+      });
+      transaction.update(userRef, {
+        familyId: familyRef.id,
+        role: 'owner',
+      });
     });
-    transaction.update(userRef, {
-      familyId: familyRef.id,
-      role: 'owner',
-    });
-  });
+
+  try {
+    await runBootstrapTransaction();
+  } catch (err) {
+    // BUG-028: Right after email verification, getIdTokenResult(true) can resolve
+    // before Firestore's internal AuthCredentialsProvider observes the refreshed
+    // email_verified=true JWT, causing the first Commit to hit permission-denied.
+    // Re-verify authority, yield briefly for token propagation, and retry once.
+    if ((err as { code?: string })?.code !== 'permission-denied') throw err;
+    await requireCurrentFamilyAuthority();
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await runBootstrapTransaction();
+  }
 
   if (idempotentResult) return idempotentResult;
 
@@ -2090,14 +2104,16 @@ function applyGoalContribution(
     });
   } else if (policy.mode === 'manual') {
     const proposedMatchAmountPence = computeMatchPence(amountPence, { ...policy, mode: 'auto' });
-    transaction.set(proposalRef, {
-      proposalId: proposalRef.id,
-      goalId,
-      sourceContributionId: contribRef.id,
-      proposedMatchAmountPence,
-      status: 'proposed',
-      createdAt: serverTimestamp(),
-    });
+    if (proposedMatchAmountPence > 0) {
+      transaction.set(proposalRef, {
+        proposalId: proposalRef.id,
+        goalId,
+        sourceContributionId: contribRef.id,
+        proposedMatchAmountPence,
+        status: 'proposed',
+        createdAt: serverTimestamp(),
+      });
+    }
   }
 
   if (parentNotif) applyNotificationWrites(transaction, parentNotif);
