@@ -1,18 +1,18 @@
-# Queki — Bug Register (Updated — Phase 2 Complete)
+# Queki — Bug Register (Updated — Phase 3 Complete)
 
 - **Repository:** `kumutlu/familyquest` (`todo-theme`)
-- **Starting SHA:** `20d1e3a` (Phase 1) → `a66d55b` (Phase 2 start)
+- **Starting SHA:** `20d1e3a` (Phase 1) → `a66d55b` (Phase 2) → `a63c45a` (Phase 3 start)
 - **Severity Scale:** P0 (data loss / incorrect balances / unauthorized access / critical failure), P1 (broken core functionality / failed login / missing approvals / broken sync), P2 (functional inconsistencies / poor recovery / dark-mode contrast / perf bottleneck), P3 (cosmetic / minor UX / stale test harness).
 
-## Summary by Severity (Phase 1 + Phase 2 Cumulative)
+## Summary by Severity (Phase 1 + Phase 2 + Phase 3 Cumulative)
 
 | Severity | Discovered | Fixed | Remaining |
 | --- | ---: | ---: | ---: |
-| **P0** | 2 | **2** | 0 |
-| **P1** | 7 | **7** | 0 |
-| **P2** | 8 | **8** | 0 |
+| **P0** | 3 | **3** | 0 |
+| **P1** | 9 | **9** | 0 |
+| **P2** | 9 | **9** | 0 |
 | **P3** | 7 | **7** | 0 |
-| **Total** | **24** | **24** | **0** |
+| **Total** | **28** | **28** | **0** |
 
 ## Detailed Defect Register
 
@@ -42,5 +42,9 @@
 | **BUG-022** | **P1** | **FIXED** (P2) | `firestore.rules` (`isValidGoalChildContribution`, `wallets/{childId}`) | Rules rejected child contributions to `kind: 'family'` goals and direct child `lastGoalTxId` wallet debits (incl. dirty wallets). | Added `isActiveGoalContributor`, `isValidChildGoalWalletTx`, `isValidChildGoalWalletDebit` + 10 rules tests (`#30–#39`). `npm run test:rules` 893/893 PASS. |
 | **BUG-023** | **P1** | **FIXED** (P2) | `src/pages/MemberProfile.tsx` | Child Behaviour History filtered `e.userId` instead of `e.childId` and read `title`/`timestamp` instead of `reason`/`createdAt` — always empty, blocking reversals. | Fixed field bindings. `MemberProfile.test.tsx` 12/12 + `11E` + `behaviour-petbox` 2/2 PASS. |
 | **BUG-024** | **P1** | **FIXED** (P2) | `firestore.rules` (`isValidIdempotencyOperation`) | `'goal_match_proposal'` missing from idempotency allowlist; parents could never propose a manual match. | Added `'goal_match_proposal'` + 2 rules tests. `npm run test:rules` 893/893 + `goalFlow` 3/3 PASS. |
+| **BUG-025** | **P0** | **FIXED** (P3) | `firestore.rules` (`isValidIdempotencyOperation`, `match /idempotency/{operationKey}`) | `allow create` lacked authentication, active family membership, `actorId == authProfileId()`, role-per-`operationType`, closed allowlist, and string/int bounds. | Full hardening via `isActiveGoalContributor`, `isParentRaw` for 8 parent ops, closed field allowlist, bounded lengths, updated stale comments. `goals.rules.test.ts` #40–#47 + `npm run test:rules` **908/908 PASS** + live `P3-2` Theme Shop purchase. |
+| **BUG-026** | **P1** | **FIXED** (P3) | `firestore.rules` (`isValidMatchProposalCreate`), `src/lib/api.ts:2091` | Child contributing to `matching.mode == 'manual'` goal could not create atomic `match_proposals` doc (`isParent` only); also `api.ts` wrote `0`-pence proposals when `childAmount < perX`. | Allowed active same-family child atomic `status: 'proposed'` proposal with `proposedMatchAmountPence > 0`, `!exists && existsAfter` anti-replay check; parent-only approve/reject preserved; guarded `proposedMatchAmountPence > 0` in `src/lib/api.ts`. `goals.rules.test.ts` #48–#54 + `P3-2` PASS. |
+| **BUG-027** | **P2** | **FIXED** (P3) | `src/pages/Family.tsx`, `tests/e2e/appearance-dark.spec.ts` | `FamilyBulletin` was only rendered in unmounted legacy `ParentDashboard.tsx`, making announcements inaccessible in Queki v2. | Mounted `<FamilyBulletin />` on `/family`; mocked cleanly in 4 Family unit test files; removed early return in `appearance-dark.spec.ts`. Unit + dark-mode sweep + `P3-2` live create/read/edit/delete/child `403` PASS. |
+| **BUG-028** | **P1** | **FIXED** (P3) | `src/lib/api.ts` (`createFamilyAndParent`) | Intermittent `PERMISSION_DENIED` on family create (`@ L2257`) right after email verification when `getIdTokenResult(true)` resolved before Firestore's `AuthCredentialsProvider` observed the refreshed `email_verified: true` token. | Extracted `runBootstrapTransaction`, re-verified authority + `250ms` yield + single retry strictly on `permission-denied`. `src/lib/createFamilyAndParent.test.ts` 3/3 + `P3-1` Run 1 & Run 2 + `onboarding` gates PASS. |
 
-See [`PHASE_2_REMEDIATION_REPORT.md`](./PHASE_2_REMEDIATION_REPORT.md) and [`REMAINING_BLOCKERS.md`](./REMAINING_BLOCKERS.md) for full details and non-defect limitations.
+See [`PHASE_3_ACCEPTANCE_REPORT.md`](./PHASE_3_ACCEPTANCE_REPORT.md), [`FINAL_SECURITY_REVIEW.md`](./FINAL_SECURITY_REVIEW.md), [`FINAL_FINANCIAL_RECONCILIATION.md`](./FINAL_FINANCIAL_RECONCILIATION.md), and [`RELEASE_CANDIDATE_ASSESSMENT.md`](./RELEASE_CANDIDATE_ASSESSMENT.md) for Phase 3 details.
