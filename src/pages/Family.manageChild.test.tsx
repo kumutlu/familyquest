@@ -90,3 +90,22 @@ describe('Family Page Manage Child Integration', () => {
     expect(dialog).toHaveAttribute('data-child-id', 'child-1');
   });
 });
+
+vi.mock('../components/ConnectChildDeviceQrModal', () => ({
+  ConnectChildDeviceQrModal: ({ targetChildId, targetChildName, intent }: any) =>
+    <div data-testid="profile-qr">{intent}/{targetChildName}/{targetChildId}</div>,
+}));
+
+it('targets Nimbus only, excluding archived siblings', async () => {
+  const user = userEvent.setup();
+  const currentUser = { id: 'p', role: 'parent', familyId: 'f', displayName: 'Deniz' };
+  const child = { id: 'n', familyId: 'f', displayName: 'Nimbus', role: 'child', isManaged: true };
+  (useStore as any).mockReturnValue({ loading: false, currentUser,
+    familyMembers: [currentUser, { ...child, id: 'b', displayName: 'Other' }, child,
+      { ...child, id: 'old', displayName: 'Old', lifecycle: 'archived' }],
+    tasks: [], taskCompletions: [], challenges: [], gamificationSummaries: [], walletTransactions: [], childWallets: [] });
+  render(<MemoryRouter><Family /></MemoryRouter>);
+  expect(screen.queryByText('Show QR code for Old')).toBeNull();
+  await user.click(await screen.findByText('Show QR code for Nimbus'));
+  expect(screen.getByTestId('profile-qr')).toHaveTextContent('existing_child_device_bind/Nimbus/n');
+});

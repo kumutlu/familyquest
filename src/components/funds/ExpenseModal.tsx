@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { addFundExpense } from '../../lib/api';
+import { addFundExpense, addParentDeposit } from '../../lib/api';
 import { Button } from '../ui/Button';
 
 // Map genuine (non-balance) failures to friendly, non-technical messages.
@@ -16,22 +16,26 @@ function mapExpenseError(err: any, t: TFunction<'funds'>): string {
 }
 
 interface ExpenseModalProps {
+  depositId?: string;
   fund: any;
   familyId: string;
   onClose: () => void;
   currencySymbol: string;
 }
 
-export function ExpenseModal({ fund, familyId, onClose, currencySymbol }: ExpenseModalProps) {
+export function ExpenseModal({ depositId, fund, familyId, onClose, currencySymbol }: ExpenseModalProps) {
   const { t } = useTranslation(['funds', 'common']);
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState('Food');
   const [description, setDescription] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const pence = /^\d+([.,]\d{1,2})?$/.test(amount) ? Math.round(Number(amount.replace(',', '.')) * 100) : 0;
+  const valid = Number.isSafeInteger(pence) && pence > 0 && Number.isSafeInteger(fund.balance + pence);
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const numAmount = Math.round(parseFloat(amount) * 100);
+    if (isSubmitting || (depositId && !valid)) return;
+    const numAmount = depositId ? pence : Math.round(parseFloat(amount) * 100);
     if (!numAmount || numAmount <= 0) {
       alert(t('invalidAmount'));
       return;
@@ -39,7 +43,8 @@ export function ExpenseModal({ fund, familyId, onClose, currencySymbol }: Expens
 
     setIsSubmitting(true);
     try {
-      await addFundExpense(familyId, fund.id, {
+      if (depositId) await addParentDeposit(familyId, fund.id, numAmount, depositId);
+      else await addFundExpense(familyId, fund.id, {
         amount: numAmount,
         category,
         description,
@@ -47,7 +52,7 @@ export function ExpenseModal({ fund, familyId, onClose, currencySymbol }: Expens
       });
       onClose();
     } catch (err: any) {
-      alert(mapExpenseError(err, t));
+      alert(depositId ? t('depositError') : mapExpenseError(err, t));
     } finally {
       setIsSubmitting(false);
     }
@@ -57,9 +62,21 @@ export function ExpenseModal({ fund, familyId, onClose, currencySymbol }: Expens
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-      <div className="bg-white rounded-2xl w-full max-w-md p-6">
-        <h3 className="text-xl font-bold mb-4">{t('addExpenseTitle', { name: fund.name })}</h3>
+      <div className="bg-white text-gray-900 dark:bg-gray-900 dark:text-white rounded-2xl w-full max-w-md p-6">
+        <h3 className="text-xl font-bold mb-4">{depositId ? t('parentDeposit') : t('addExpenseTitle', { name: fund.name })}</h3>
         <form onSubmit={handleSubmit} className="space-y-4">
+          {depositId ? (
+            <>
+              <p className="text-sm">{t('depositHint', { name: fund.name })}</p>
+              <label className="block font-semibold">
+                {t('amount', { symbol: currencySymbol })}
+                <input autoFocus required disabled={isSubmitting} inputMode="decimal" value={amount}
+                  onChange={e => setAmount(e.target.value)} placeholder="0.00"
+                  className="mt-2 block w-full rounded-xl border border-gray-400 bg-transparent px-4 py-3 text-xl" />
+              </label>
+              {valid && <p aria-live="polite">{t('nextBalance')} <strong>{currencySymbol}{((fund.balance + pence) / 100).toFixed(2)}</strong></p>}
+            </>
+          ) : <>
           <div>
             <label className="block text-sm font-bold text-gray-700">{t('amount', { symbol: currencySymbol })}</label>
             <input type="number" step="0.01" min="0.01" required value={amount} onChange={e => setAmount(e.target.value)} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md" />
@@ -74,9 +91,10 @@ export function ExpenseModal({ fund, familyId, onClose, currencySymbol }: Expens
             <label className="block text-sm font-bold text-gray-700">{t('description')}</label>
             <input type="text" required placeholder={t('descriptionPlaceholder')} value={description} onChange={e => setDescription(e.target.value)} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md" />
           </div>
+          </>}
           <div className="flex gap-3 pt-4">
-            <Button type="button" variant="secondary" onClick={onClose} fullWidth>{t('common:cancel')}</Button>
-            <Button type="submit" fullWidth disabled={isSubmitting}>{t('saveExpense')}</Button>
+            <Button type="button" variant="secondary" disabled={isSubmitting} onClick={onClose} fullWidth>{t('common:cancel')}</Button>
+            <Button type="submit" fullWidth disabled={isSubmitting || (!!depositId && !valid)}>{depositId ? t('addMoney') : t('saveExpense')}</Button>
           </div>
         </form>
       </div>

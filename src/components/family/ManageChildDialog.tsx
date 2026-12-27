@@ -14,7 +14,7 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { Button } from '../ui/Button';
 import { AvatarPicker } from '../profile/AvatarPicker';
-import { getAvatarById, resolveAvatarImage } from '../../config/avatarCatalog';
+import { getAvatarById } from '../../config/avatarCatalog';
 import { useAccessibleDialog } from './useAccessibleDialog';
 import { ConnectChildDeviceQrModal } from '../ConnectChildDeviceQrModal';
 import { ChildLoginSection } from './ChildLoginSection';
@@ -59,6 +59,7 @@ export function ManageChildDialog({
 
   // Section 1: Profile State
   const [displayName, setDisplayName] = useState(member.displayName || '');
+  const [picked, setPicked] = useState(false);
   const [selectedAvatarId, setSelectedAvatarId] = useState<string | null>(member.avatarId || null);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [profileSuccess, setProfileSuccess] = useState(false);
@@ -88,7 +89,7 @@ export function ManageChildDialog({
     if (!displayName.trim() || isSavingProfile) return;
 
     const def = selectedAvatarId ? getAvatarById(selectedAvatarId) : undefined;
-    if (def && def.unlockType === 'points') {
+    if (picked && def?.unlockType !== 'free') {
       setProfileError(t('family:editMember.freeAvatarError', { defaultValue: 'Please choose a standard avatar' }));
       return;
     }
@@ -97,12 +98,16 @@ export function ManageChildDialog({
     setProfileError(null);
     setProfileSuccess(false);
     try {
-      const update: Record<string, unknown> = { displayName: displayName.trim() };
-      if (selectedAvatarId) {
+      const update: Record<string, unknown> = {};
+      if (displayName.trim() !== member.displayName) update.displayName = displayName.trim();
+      if (picked && selectedAvatarId) {
         update.avatarId = selectedAvatarId;
-        update.avatarUrl = resolveAvatarImage(selectedAvatarId, member.avatarUrl) || '';
+        update.avatarConfig = null;
       }
-      await updateDoc(doc(db, 'users', member.id), update);
+      if (Object.keys(update).length) {
+        await updateDoc(doc(db, 'users', member.id), update);
+        setPicked(false);
+      }
       setProfileSuccess(true);
       onChildUpdated?.();
       setTimeout(() => setProfileSuccess(false), 3000);
@@ -216,7 +221,7 @@ export function ManageChildDialog({
                     selectedAvatarId={selectedAvatarId}
                     ownedAvatarIds={[]}
                     pointsBalance={0}
-                    onSelect={setSelectedAvatarId}
+                    onSelect={id => { setSelectedAvatarId(id); setPicked(true); setProfileSuccess(false); }}
                     onRequestUnlock={() => undefined}
                   />
                 </div>

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '../ui/Button';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
-import { getAvatarById, resolveAvatarImage } from '../../config/avatarCatalog';
+import { getAvatarById } from '../../config/avatarCatalog';
 import { AvatarPicker } from '../profile/AvatarPicker';
 import { useAccessibleDialog } from './useAccessibleDialog';
 
@@ -20,6 +20,7 @@ interface EditMemberModalProps {
 export function EditMemberModal({ member, onClose }: EditMemberModalProps) {
   const { t } = useTranslation(['family', 'common']);
   const [displayName, setDisplayName] = useState(member.displayName || '');
+  const [picked, setPicked] = useState(false);
   const [selectedAvatarId, setSelectedAvatarId] = useState<string | null>(member.avatarId || null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +32,7 @@ export function EditMemberModal({ member, onClose }: EditMemberModalProps) {
     if (!displayName.trim()) return;
 
     const def = selectedAvatarId ? getAvatarById(selectedAvatarId) : undefined;
-    if (def && def.unlockType === 'points') {
+    if (picked && def?.unlockType !== 'free') {
       setError(t('family:editMember.freeAvatarError'));
       return;
     }
@@ -39,11 +40,16 @@ export function EditMemberModal({ member, onClose }: EditMemberModalProps) {
     setIsSubmitting(true);
     setError(null);
     try {
-      const update: Record<string, unknown> = { displayName: displayName.trim() };
-      if (selectedAvatarId) {
-        update.avatarUrl = resolveAvatarImage(selectedAvatarId, member.avatarUrl) || '';
+      const update: Record<string, unknown> = {};
+      if (displayName.trim() !== member.displayName) update.displayName = displayName.trim();
+      if (picked && selectedAvatarId) {
+        update.avatarId = selectedAvatarId;
+        update.avatarConfig = null;
       }
-      await updateDoc(doc(db, 'users', member.id), update);
+      if (Object.keys(update).length) {
+        await updateDoc(doc(db, 'users', member.id), update);
+        setPicked(false);
+      }
       onClose();
     } catch (err: any) {
       console.error(err);
@@ -93,7 +99,7 @@ export function EditMemberModal({ member, onClose }: EditMemberModalProps) {
                 selectedAvatarId={selectedAvatarId}
                 ownedAvatarIds={[]}
                 pointsBalance={0}
-                onSelect={setSelectedAvatarId}
+                onSelect={id => { setSelectedAvatarId(id); setPicked(true); }}
                 onRequestUnlock={() => {}}
                 disabled={isSubmitting}
               />

@@ -1,4 +1,7 @@
 {
+  "pairTitle": "Çocuğun cihazını bağla",
+  "pairHint": "Çocuğunu seç. Yeni cihazda Aileye katıl ekranından kodu okut ve bağlantıyı burada onayla.",
+  "showChildQr": "{{name}} için QR kodu göster",
   "members": "Üyeler",
   "addMember": "Üye ekle",
   "addChild": "Çocuk ekle",

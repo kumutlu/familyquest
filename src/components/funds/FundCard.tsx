@@ -19,6 +19,7 @@ export function FundCard({ fund, fundTransactions, petboxRequests = [], isParent
   currencySymbol: string;
 }) {
   const { t } = useTranslation('funds');
+  const [depositId, setDepositId] = useState<string | null>(null);
   const [showExpense, setShowExpense] = useState(false);
   const [isContributing, setIsContributing] = useState(false);
   const [showAllExpenses, setShowAllExpenses] = useState(false);
@@ -57,7 +58,7 @@ export function FundCard({ fund, fundTransactions, petboxRequests = [], isParent
 
   // Donation history: contribution-type fund_transactions for this fund
   const donationTxs = fundTxs
-    .filter(tx => tx.type === 'contribution')
+    .filter(tx => tx.type === 'contribution' || tx.type === 'parent_deposit')
     .sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0));
 
   // Lookup map: petbox_request id → petbox_request document
@@ -158,7 +159,7 @@ export function FundCard({ fund, fundTransactions, petboxRequests = [], isParent
           ) : (
             <>
               {visibleDonations.map((tx: any) => {
-                const donor = tx.fromUserId ? familyMembers.find((m: any) => m.id === tx.fromUserId) : null;
+                const donor = familyMembers.find((m: any) => m.id === (tx.type === 'parent_deposit' ? tx.actorId : tx.fromUserId));
                 const donorName = donor?.displayName || tx.childName || t('someone');
 
                 // Retrieve the petbox_request that generated this fund_transaction
@@ -190,7 +191,7 @@ export function FundCard({ fund, fundTransactions, petboxRequests = [], isParent
                     <div className="flex items-center gap-2">
                       <span className="text-lg">💝</span>
                       <div>
-                        <p className="font-bold text-gray-700">{donorName}</p>
+                        <p className="font-bold text-gray-700">{donorName}{tx.type === 'parent_deposit' && ' · ' + t('parentDeposit')}</p>
                         <p className="text-[10px] text-gray-500">{formatDate(tx.createdAt)}</p>
                       </div>
                     </div>
@@ -278,9 +279,11 @@ export function FundCard({ fund, fundTransactions, petboxRequests = [], isParent
           )}
         </div>
 
-        {/* Action: parent adds expense, child donates */}
         {isParent ? (
-          <Button fullWidth onClick={() => setShowExpense(true)}>{t('addExpense')}</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button className="flex-1" onClick={() => setDepositId(crypto.randomUUID())}>{t('addMoney')}</Button>
+            <Button className="flex-1" variant="secondary" onClick={() => setShowExpense(true)}>{t('addExpense')}</Button>
+          </div>
         ) : (
           <div className="space-y-3 bg-reward-50 p-4 rounded-xl border border-reward-100">
             <p className="text-sm font-bold text-reward-700 text-center mb-1">{t('quickDonate', { name: fund.name })}</p>
@@ -317,6 +320,9 @@ export function FundCard({ fund, fundTransactions, petboxRequests = [], isParent
         amountPence={confirmAmount || 0}
         fundName={fund.name}
       />
+      {isParent && depositId && (
+        <ExpenseModal depositId={depositId} fund={fund} familyId={familyData.id} onClose={() => setDepositId(null)} currencySymbol={currencySymbol} />
+      )}
       {showExpense && (
         <ExpenseModal fund={fund} familyId={familyData.id} onClose={() => setShowExpense(false)} currencySymbol={currencySymbol} />
       )}

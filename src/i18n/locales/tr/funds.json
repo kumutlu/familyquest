@@ -1,4 +1,9 @@
 {
+  "addMoney": "Para ekle",
+  "parentDeposit": "Ebeveyn katkısı",
+  "depositHint": "{{name}} için dışarıdan eklediğin tutarı kaydet. Çocukların cüzdanından para düşülmez.",
+  "nextBalance": "Beklenen bakiye",
+  "depositError": "Katkı kaydedilemedi. Tekrar dene.",
   "title": "Evcil Kutusu",
   "subtitle": "Paylaşılan aile fonları",
   "addPet": "Evcil Ekle",

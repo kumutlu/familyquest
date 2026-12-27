@@ -531,3 +531,12 @@ describe('CHILD APPEARANCE — avatarUrl is NOT in child self-write allowlist', 
     }));
   });
 });
+describe('managed child starter selection', () => {
+  it.each([ownerId, parentId])('allows %s to choose a starter without writing a URL', async uid => {
+    const ref = doc(testEnv.authenticatedContext(uid).firestore(), 'users', managedChildId);
+    await assertSucceeds(updateDoc(ref, { avatarId: 'starter-fox', avatarConfig: null }));
+    await assertFails(updateDoc(ref, { avatarId: 'rare-neon', avatarConfig: null }));
+    await assertFails(updateDoc(ref, { avatarId: 'starter-cat', avatarConfig: null, rewardPoints: 3000 }));
+    await assertFails(updateDoc(ref, { avatarId: 'starter-cat', avatarConfig: null, avatarUrl: 'custom' }));
+  });
+});

@@ -1,4 +1,9 @@
 {
+  "addMoney": "Add money",
+  "parentDeposit": "Parent contribution",
+  "depositHint": "Record money you put into {{name}}. No money is taken from child wallets.",
+  "nextBalance": "Expected balance",
+  "depositError": "Could not save your contribution. Try again.",
   "title": "Pet Box",
   "subtitle": "Shared family funds",
   "addPet": "Add Pet",

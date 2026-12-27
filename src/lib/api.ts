@@ -3057,6 +3057,26 @@ export const createFund = async (
   });
 };
 
+export async function addParentDeposit(familyId: string, fundId: string, amount: number, id: string) {
+  const actorId = auth.currentUser?.uid;
+  if (!actorId || !Number.isSafeInteger(amount) || amount <= 0) throw new Error('Invalid deposit');
+  await assertPetBoxEnabled(familyId);
+  const fund = doc(db, `families/${familyId}/funds`, fundId);
+  const entry = doc(db, `families/${familyId}/fund_transactions`, id);
+  await runTransaction(db, async tx => {
+    const previous = (await tx.get(entry)).data();
+    if (previous) {
+      if (previous.type === 'parent_deposit' && previous.actorId === actorId &&
+          previous.amount === amount && previous.fundId === fundId) return;
+      throw new Error('Deposit conflict');
+    }
+    const balance = (await tx.get(fund)).data()?.balance;
+    if (!Number.isSafeInteger(balance) || !Number.isSafeInteger(balance + amount)) throw new Error('Invalid balance');
+    tx.update(fund, { balance: balance + amount, lastFundTxId: id });
+    tx.set(entry, { type: 'parent_deposit', familyId, fundId, actorId, amount, createdAt: serverTimestamp() });
+  });
+}
+
 export const addFundExpense = async (
   familyId: string,
   fundId: string,

@@ -7,7 +7,8 @@ import { FamilyWorld } from '../components/family/FamilyWorld';
 import { selectFamilyWorldViewModel } from '../lib/familyWorld/selectors';
 import type { MemberSummary } from '../lib/familyWorld/types';
 import { createChallenge, claimChallenge } from '../lib/api';
-import { isParentRole } from '../lib/roles';
+import { ConnectChildDeviceQrModal } from '../components/ConnectChildDeviceQrModal';
+import { isActiveMember, isParentRole } from '../lib/roles';
 import { EditMemberModal } from '../components/family/EditMemberModal';
 import { type ChildLoginMember } from '../components/family/ChildLoginSection';
 import { CreateChildLoginDialog } from '../components/family/CreateChildLoginDialog';
@@ -17,7 +18,7 @@ import { ManageChildDialog } from '../components/family/ManageChildDialog';
 import { FamilyBulletin } from '../components/bulletin/FamilyBulletin';
 import { InviteMemberCard } from '../components/dashboard/InviteMemberCard';
 import { Button } from '../components/ui/Button';
-import { Plus, UserPlus, Settings } from 'lucide-react';
+import { Plus, UserPlus, Settings, QrCode } from 'lucide-react';
 
 import { useNavigate } from 'react-router-dom';
 
@@ -38,6 +39,7 @@ export function Family() {
     childWallets,
   } = useStore();
 
+  const [pairId, setPairId] = useState<string | null>(null);
   const [editingMember, setEditingMember] = useState<any>(null);
   const [createLoginFor, setCreateLoginFor] = useState<ChildLoginMember | null>(null);
   const [selectedManageChild, setSelectedManageChild] = useState<any>(null);
@@ -125,6 +127,10 @@ export function Family() {
   };
 
   const isParent = isParentRole(currentUser?.role);
+  const pairable = isParent ? familyMembers.filter(m => m.role === 'child' && m.isManaged === true &&
+    isActiveMember(m) && !(m.hasLogin && m.loginEnabled === false)) : [];
+  const pairing = pairable.find(m => m.id === pairId);
+
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -194,6 +200,25 @@ export function Family() {
           </div>
         )}
       </header>
+
+      {pairable.length > 0 && (
+        <section className="rounded-2xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-slate-900 p-4">
+          <h2 className="font-bold text-slate-900 dark:text-white">{t('pairTitle')}</h2>
+          <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">{t('pairHint')}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {pairable.map(child => (
+              <Button key={child.id} onClick={() => setPairId(child.id)} className="max-w-full gap-2 rounded-xl">
+                <QrCode size={18} className="shrink-0" />
+                <span className="truncate">{t('showChildQr', { name: child.displayName })}</span>
+              </Button>
+            ))}
+          </div>
+        </section>
+      )}
+      {pairing && (
+        <ConnectChildDeviceQrModal key={pairing.id} isOpen intent="existing_child_device_bind"
+          targetChildId={pairing.id} targetChildName={pairing.displayName} onClose={() => setPairId(null)} />
+      )}
 
       {/* Primary Experience: Queki v2 Living Family World */}
       <FamilyWorld
@@ -369,7 +394,7 @@ export function Family() {
       {/* Canonical Manage Child Dialog */}
       {selectedManageChild && (
         <ManageChildDialog
-          member={selectedManageChild}
+          member={familyMembers.find(m => m.id === selectedManageChild.id) ?? selectedManageChild}
           onClose={() => setSelectedManageChild(null)}
           onChildDeleted={() => {
             setSelectedManageChild(null);

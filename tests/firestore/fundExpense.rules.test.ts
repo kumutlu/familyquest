@@ -143,3 +143,26 @@ describe('Pet Box expense security rules', () => {
     expect((await getDoc(doc(db, `families/${familyId}/funds/fund-1`))).data()?.balance).toBe(312)
   })
 })
+
+describe('parent deposits', () => {
+  function deposit(uid: string, amount = 525, delta = amount, actorId = uid) {
+    const db = testEnv.authenticatedContext(uid).firestore()
+    const batch = writeBatch(db)
+    batch.set(doc(db, `families/${familyId}/fund_transactions/deposit`), {
+      familyId, fundId: 'fund-1', type: 'parent_deposit', actorId, amount, createdAt: serverTimestamp(),
+    })
+    batch.update(doc(db, `families/${familyId}/funds/fund-1`), { balance: 1000 + delta, lastFundTxId: 'deposit' })
+    return batch.commit()
+  }
+  it.each([parentId, ownerId])('credits once for %s', async uid => {
+    await assertSucceeds(deposit(uid))
+    await assertFails(deposit(uid))
+  })
+  it.each([childId, 'other-parent'])('rejects %s', async uid => { await assertFails(deposit(uid)) })
+  it('requires an exact positive credit from the signed-in actor', async () => {
+    await assertFails(deposit(parentId, 500, 501))
+    await assertFails(deposit(parentId, -10))
+    await assertFails(deposit(parentId, 1.5))
+    await assertFails(deposit(parentId, 500, 500, ownerId))
+  })
+})

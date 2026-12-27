@@ -41,7 +41,7 @@ vi.mock('../ConnectChildDeviceQrModal', () => ({
 
 vi.mock('../profile/AvatarPicker', () => ({
   AvatarPicker: ({ onSelect }: { onSelect: (id: string) => void }) => (
-    <button type="button" onClick={() => onSelect('cat-1')}>
+    <button type="button" onClick={() => onSelect('starter-cat')}>
       Pick Cat
     </button>
   ),
@@ -147,4 +147,12 @@ describe('ManageChildDialog canonical surface', () => {
     expect(onChildDeleted).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+});
+
+it('replaces a custom avatar without writing a URL or renaming the child', async () => {
+  const user = userEvent.setup();
+  render(<ManageChildDialog member={testChild} onClose={vi.fn()} />);
+  await user.click(screen.getByRole('button', { name: /Pick Cat/i }));
+  await user.click(screen.getByRole('button', { name: /save/i }));
+  expect(mockUpdateDoc).toHaveBeenLastCalledWith({ path: 'users/child-123' }, { avatarId: 'starter-cat', avatarConfig: null });
 });

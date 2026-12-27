@@ -903,6 +903,18 @@ service cloud.firestore {
         && !exists(/databases/$(database)/documents/families/$(familyId)/fund_transactions/$(txId));
     }
 
+    function validParentDeposit(familyId, fundId, txId, tx, before, after) {
+      return isParent(familyId) && petBoxEnabled(familyId)
+        && tx.keys().hasOnly(['type','familyId','fundId','actorId','amount','createdAt'])
+        && tx.type == 'parent_deposit' && tx.actorId == authProfileId()
+        && tx.familyId == familyId && tx.fundId == fundId && tx.createdAt == request.time
+        && tx.amount is int && tx.amount > 0 && tx.amount <= 9007199254740991
+        && after.lastFundTxId == txId && after.balance == before.balance + tx.amount
+        && after.balance <= 9007199254740991
+        && after.diff(before).affectedKeys().hasOnly(['balance','lastFundTxId'])
+        && !exists(/databases/$(database)/documents/families/$(familyId)/fund_transactions/$(txId));
+    }
+
     function isValidFundExpenseUpdate(familyId, fundId) {
       let data = request.resource.data;
       let oldData = resource.data;
@@ -2127,6 +2139,18 @@ service cloud.firestore {
           || (request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastTaskCompletionId']) && isValidTaskApprovalMutation(uid))
           || (request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastBehaviourEventId']) && isValidBehaviourPointMutation(uid)) ||
         (!('familyId' in resource.data) && 'familyId' in request.resource.data ? isValidOwnerBootstrap(uid) || isValidJoinProfileUpdate(uid) : false) ||
+        // A direct starter selection replaces the managed child's custom avatar.
+        (resource.data.get('isManaged', false) == true && resource.data.role == 'child'
+          && isParent(resource.data.familyId)
+          && !(resource.data.get('lifecycle', 'active') in ['archived', 'removed'])
+          && !(resource.data.get('status', 'active') in ['deleted', 'disabled'])
+          && resource.data.get('disabled', false) != true
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatarId', 'avatarConfig'])
+          && isStarterAvatar(request.resource.data.avatarId)
+          && request.resource.data.avatarConfig == null
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.trim().size() > 0
+          && request.resource.data.displayName.size() <= 40) ||
         // Parent approval on child profile applies ONLY displayName (identity-only).
         // Legacy avatar fields (avatarUrl, avatarId, avatarConfig) are NOT applied
         // because the child may have since updated their appearance via
@@ -2840,13 +2864,20 @@ service cloud.firestore {
         allow create: if petBoxEnabled(familyId) && isParent(familyId) && request.resource.data.balance == 0;
         allow update: if isValidReversalFundUpdate(familyId, fundId)
           || isValidFundDonationInjection(familyId, fundId)
-          || (petBoxEnabled(familyId) && isValidFundExpenseUpdate(familyId, fundId));
+          || (petBoxEnabled(familyId) && isValidFundExpenseUpdate(familyId, fundId))
+          || validParentDeposit(familyId, fundId, request.resource.data.lastFundTxId,
+            getAfter(/databases/$(database)/documents/families/$(familyId)/fund_transactions/$(request.resource.data.lastFundTxId)).data,
+            resource.data, request.resource.data);
         allow delete: if petBoxEnabled(familyId) && isParent(familyId);
       }
 
       match /fund_transactions/{txId} {
         allow read: if isFamilyMember(familyId);
-        allow create: if (request.resource.data.type == 'reversal' && isValidReversalFundLedger(familyId, txId))
+        allow create: if (request.resource.data.type == 'parent_deposit'
+            && validParentDeposit(familyId, request.resource.data.fundId, txId, request.resource.data,
+              get(/databases/$(database)/documents/families/$(familyId)/funds/$(request.resource.data.fundId)).data,
+              getAfter(/databases/$(database)/documents/families/$(familyId)/funds/$(request.resource.data.fundId)).data))
+          || (request.resource.data.type == 'reversal' && isValidReversalFundLedger(familyId, txId))
           || (request.resource.data.type == 'expense'
             ? petBoxEnabled(familyId) && isValidFundTransactionCreate(familyId, txId)
             : isValidFundTransactionCreate(familyId, txId));

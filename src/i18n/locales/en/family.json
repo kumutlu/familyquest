@@ -1,4 +1,7 @@
 {
+  "pairTitle": "Connect a child’s device",
+  "pairHint": "Choose a child. Scan the code from Join Family on their device, then approve the connection here.",
+  "showChildQr": "Show QR code for {{name}}",
   "members": "Members",
   "addMember": "Add member",
   "addChild": "Add child",

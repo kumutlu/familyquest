@@ -2,8 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../store/useStore', () => ({ useStore: () => ({ currentUser: { id: 'parent-1' }, familyData: { id: 'family-1' }, familyMembers: [{ id: 'parent-1', displayName: 'Kemal' }, { id: 'child-1', displayName: 'Alex' }] }) }));
-vi.mock('../../lib/api', () => ({ contributeToFund: vi.fn() }));
-vi.mock('./ExpenseModal', () => ({ ExpenseModal: () => <div data-testid="expense-modal"></div> }));
+vi.mock('../../lib/api', () => ({ contributeToFund: vi.fn(), addParentDeposit: vi.fn() }));
+import { addParentDeposit } from '../../lib/api';
 vi.mock('./PetBoxConfirmationModal', () => ({ PetBoxConfirmationModal: () => null }));
 vi.mock('../reversals/HistoryActionControl', () => ({ HistoryActionControl: ({ sourceKind, source }: any) => <span>{sourceKind}:{source.id}</span> }));
 import { FundCard } from './FundCard';
@@ -42,6 +42,7 @@ describe('FundCard', () => {
     render(<FundCard fund={baseFund} fundTransactions={generateExpenses(2)} isParent={false} currencySymbol="£" />);
     expect(screen.getByText('Recent Expenses')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Expense' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add money' })).not.toBeInTheDocument();
     expect(screen.getByText('Quick Donate to Vet')).toBeInTheDocument();
   });
 
@@ -126,4 +127,28 @@ describe('FundCard', () => {
     // £39.88 of expenses only — the £5.00 contribution must NOT be added.
     expect(screen.getByText('£39.88 / £60.00')).toBeInTheDocument();
   });
+});
+
+it('records a parent deposit in pence and previews the new balance', async () => {
+  render(<FundCard fund={{ id: 'f', name: 'Vet', balance: -200 }} fundTransactions={[]} isParent currencySymbol="£" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Add money' }));
+  const input = screen.getByRole('textbox');
+  const submit = screen.getAllByRole('button', { name: 'Add money' })[1];
+  for (const value of ['0', '-1', '1.111']) {
+    fireEvent.change(input, { target: { value } });
+    expect(submit).toBeDisabled();
+  }
+  fireEvent.change(input, { target: { value: '5,25' } });
+  expect(screen.getByText('£3.25')).toBeInTheDocument();
+  fireEvent.click(submit);
+  expect(addParentDeposit).toHaveBeenCalledWith('family-1', 'f', 525, expect.any(String));
+  expect(await screen.findByRole('button', { name: 'Add money' })).toBeInTheDocument();
+});
+
+it('identifies a parent deposit in the fund history', () => {
+  render(<FundCard fund={{ id: 'f', name: 'Vet', balance: 300 }} fundTransactions={[
+    { id: 'd', fundId: 'f', type: 'parent_deposit', amount: 525, actorId: 'parent-1' }
+  ]} isParent currencySymbol="£" />);
+  expect(screen.getByText('Kemal · Parent contribution')).toBeInTheDocument();
+  expect(screen.getByText('+£5.25')).toBeInTheDocument();
 });
