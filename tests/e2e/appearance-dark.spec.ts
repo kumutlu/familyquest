@@ -331,18 +331,11 @@ test.describe('dark mode', () => {
     test.setTimeout(180_000);
     await setDark(page);
     await loginAs(page, 'owner@test.com');
-    await page.goto('/');
+    await page.goto('/family');
     await page.waitForSelector('header', { timeout: 15000 });
 
-    // Note: In Queki v2, FamilyBulletin is only mounted inside the unmounted legacy
-    // ParentDashboard.tsx (not ParentLivingHome.tsx on '/'). Documented honestly in
-    // docs/qa/REMAINING_BLOCKERS.md. If Create announcement is present, run the full
-    // per-priority contrast sweep; otherwise verify dark readability on the live v2 '/'.
     const createBtn = page.getByRole('button', { name: 'Create announcement' });
-    if (!(await createBtn.isVisible({ timeout: 2000 }).catch(() => false))) {
-      await expectDarkAndReadable(page, 'parent v2 home dark (FamilyBulletin unmounted in v2)');
-      return;
-    }
+    await expect(createBtn).toBeVisible({ timeout: 15000 });
 
     for (const priority of ['important', 'urgent', 'normal'] as const) {
       await createBtn.click();
