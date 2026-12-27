@@ -101,3 +101,30 @@ describe('ParentLivingHome — Zero-child first-class support', () => {
     expect(screen.getByTestId('mock-add-child-modal')).toBeInTheDocument();
   });
 });
+
+describe('Pet Box balance on parent home', () => {
+  function home(overrides = {}) {
+    store.state = baseState({
+      funds: [{ balance: 1500 }, { balance: -275 }],
+      bootstrapStatus: { ...baseState().bootstrapStatus, funds: 'ready' },
+      ...overrides,
+    });
+    return <MemoryRouter><MoneyPrivacyProvider><ParentLivingHome /></MoneyPrivacyProvider></MemoryRouter>;
+  }
+
+  it('links to the combined fund balance and updates independently of family wallets', () => {
+    const { rerender } = render(home());
+    expect(screen.getByRole('link', { name: /Pet Box/ })).toHaveAttribute('href', '/pet-box');
+    expect(screen.getByText('£12.25')).toBeInTheDocument();
+    expect(screen.getByTestId('parent-family-balance')).toHaveTextContent('£0.00');
+    rerender(home({ funds: [{ balance: 0 }] }));
+    expect(screen.getByRole('link', { name: /Pet Box/ })).toHaveTextContent('£0.00');
+  });
+
+  it.each([{ funds: [] }, { familyData: { petBoxEnabled: false } },
+    { bootstrapStatus: { funds: 'loading' } }, { bootstrapStatus: { funds: 'error' } }])(
+    'hides unavailable funds %o', overrides => {
+      render(home(overrides));
+      expect(screen.queryByRole('link', { name: /Pet Box/ })).toBeNull();
+    });
+});

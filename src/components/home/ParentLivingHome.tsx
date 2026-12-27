@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronRight, ClipboardCheck, Target, Swords, Wallet, Sparkles, AlertTriangle, RefreshCw } from 'lucide-react';
+import { ChevronRight, ClipboardCheck, Target, Swords, PawPrint, Wallet, Sparkles, AlertTriangle, RefreshCw } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { ApprovalCenter } from '../parent/ApprovalCenter';
 import { selectParentPriorities, type ParentPriority } from '../../lib/home/priorities';
@@ -9,6 +9,8 @@ import { findMemberSummary, resolveGamificationView } from '../../lib/gamificati
 import { useGamification } from '../../services/gamification';
 import { getFocusModeState } from '../../lib/focusMode';
 import { FocusModeDashboard } from '../parent/dashboard/FocusModeDashboard';
+import { MoneyValue } from '../privacy/MoneyValue';
+import { currencySymbolFromCode, resolveFamilyCurrencyCode } from '../../i18n/format';
 import { MoneyPrivacyToggle } from '../privacy/MoneyPrivacyToggle';
 import { AddChildModal } from '../family/AddChildModal';
 import { formatMoney } from '../../lib/walletPresentation';
@@ -50,6 +52,7 @@ export function ParentLivingHome() {
     familyData,
     myWallet,
     childWallets,
+    funds,
     tasks,
     rewards,
     taskCompletions,
@@ -354,6 +357,25 @@ export function ParentLivingHome() {
             </div>
           )}
         </section>
+      )}
+
+      {isPetBoxEnabled(familyData) && bootstrapStatus?.funds === 'ready' && funds?.length > 0 && (
+        <Link
+          to="/pet-box"
+          className="group flex items-center gap-3 rounded-card qk-bg-card qk-shadow-card px-4 py-3 qk-text-primary transition-transform active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-primary-500"
+        >
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-teal-500/15 text-teal-700 dark:text-teal-300">
+            <PawPrint size={21} aria-hidden="true" />
+          </span>
+          <span className="text-body font-bold">Pet Box</span>
+          <MoneyValue className="ml-auto font-balance font-bold tabular-nums">
+            {formatMoney(
+              funds.reduce((sum, fund) => sum + (fund.balance ?? 0), 0),
+              currencySymbolFromCode(resolveFamilyCurrencyCode(familyData)),
+            )}
+          </MoneyValue>
+          <ChevronRight size={18} aria-hidden="true" className="qk-text-secondary transition-transform group-hover:translate-x-0.5" />
+        </Link>
       )}
 
       {/* ---- Detailed approval history (legacy Approval Center, preserved) --- */}
