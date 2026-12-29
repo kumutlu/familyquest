@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import { httpsCallable, type Functions } from 'firebase/functions';
-import { functions } from './firebase';
+import { sharedTabletFunctions as functions } from './sharedTabletFirebase';
 
 export interface PairedTabletHandle {
   deviceId: string;

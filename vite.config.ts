@@ -70,6 +70,11 @@ export default defineConfig(({ mode }) => {
   )
 
   return {
+  build: {
+    // Emit ES2019-compatible syntax so older Android Chrome and Amazon Fire/Silk
+    // WebViews do not fail with SyntaxError on `??=`, `||=`, `&&=`, or `?.`.
+    target: 'es2019',
+  },
   define: {
     __FAMILYQUEST_BUILD_SHA__: JSON.stringify(buildSha),
     __FAMILYQUEST_BUILT_AT__: JSON.stringify(builtAt),

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Clock, Delete, Home, Lock, Maximize2, Minimize2, RefreshCw, ShieldCheck, Tablet, ArrowLeft, AlertCircle } from 'lucide-react';
-import { Avatar } from '../components/ui/Avatar';
+import './sharedTabletCompat.css';
 import {
   clearPairedTabletHandle,
   completeSharedTabletTask,
@@ -25,11 +25,7 @@ import {
 } from '../lib/sharedTabletApi';
 
 const DEFAULT_IDLE_SECONDS = 30;
-const KEYPAD_ROWS = [
-  ['1', '2', '3'],
-  ['4', '5', '6'],
-  ['7', '8', '9'],
-];
+const KEYPAD_DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
 type ScreenMode = 'unpaired' | 'roster' | 'pin' | 'tasks';
 
@@ -159,16 +155,57 @@ function initialsFor(name: string, locale: string): string {
   return (parts[0]![0]! + parts[parts.length - 1]![0]!).toLocaleUpperCase(locale);
 }
 
+function TabletAvatar({
+  src,
+  fallback,
+  size,
+  className,
+}: {
+  src?: string | null;
+  fallback: string;
+  size: 'md' | 'lg' | 'xl';
+  className?: string;
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [src]);
+
+  const showImg = Boolean(src) && !imgFailed;
+  const sizeClass =
+    size === 'xl' ? 'qt-avatar-xl' : size === 'lg' ? 'qt-avatar-lg' : 'qt-avatar-md';
+
+  return (
+    <div className={`qt-avatar-circle ${sizeClass}${className ? ` ${className}` : ''}`}>
+      {showImg ? (
+        <img
+          src={src || undefined}
+          alt={fallback}
+          loading="eager"
+          decoding="async"
+          onError={() => setImgFailed(true)}
+          className="qt-avatar-img"
+        />
+      ) : (
+        <span data-testid="tablet-avatar-fallback" className="qt-avatar-initials">
+          {fallback}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function statusBadge(task: SharedTabletTask, t: (typeof COPY)[TabletLang]): { label: string; className: string } {
   switch (task.status) {
     case 'approved':
-      return { label: t.statusApproved, className: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40' };
+      return { label: t.statusApproved, className: 'qt-badge-approved' };
     case 'pending_approval':
-      return { label: t.statusPendingApproval, className: 'bg-amber-500/20 text-amber-200 border-amber-400/40' };
+      return { label: t.statusPendingApproval, className: 'qt-badge-pending-approval' };
     case 'rejected':
-      return { label: t.statusRejected, className: 'bg-rose-500/20 text-rose-200 border-rose-400/40' };
+      return { label: t.statusRejected, className: 'qt-badge-rejected' };
     default:
-      return { label: t.statusPending, className: 'bg-sky-500/20 text-sky-200 border-sky-400/40' };
+      return { label: t.statusPending, className: 'qt-badge-pending' };
   }
 }
 
@@ -300,6 +337,8 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
   }, []);
 
   useEffect(() => {
+    const hadClass = document.documentElement.classList.contains('queki-tablet-mode');
+    document.documentElement.classList.add('queki-tablet-mode');
     const syncFullscreen = () => {
       setIsFullscreen(isFullscreenActive());
     };
@@ -323,6 +362,9 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
       wakeLockRef.current = null;
       if (activeLock && !activeLock.released) {
         void activeLock.release().catch(() => {});
+      }
+      if (!hadClass) {
+        document.documentElement.classList.remove('queki-tablet-mode');
       }
     };
   }, [requestWakeLock]);
@@ -636,33 +678,33 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
     <div
       data-testid="shared-tablet-page"
       onClickCapture={handleContainerClickCapture}
-      className="min-h-[100dvh] bg-slate-950 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white px-4 py-6 sm:px-8 flex flex-col overflow-x-hidden"
+      className="qt-root"
     >
       {/* Top Bar */}
-      <header className="max-w-4xl w-full mx-auto flex flex-wrap items-center justify-between gap-3 mb-6">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-11 h-11 rounded-2xl bg-amber-400/15 border border-amber-300/30 flex items-center justify-center shrink-0">
-            <Tablet className="w-6 h-6 text-amber-300" aria-hidden="true" />
+      <header className="qt-header">
+        <div className="qt-brand">
+          <div className="qt-brand-icon">
+            <Tablet className="w-6 h-6" aria-hidden="true" />
           </div>
-          <div className="min-w-0">
-            <h1 className="text-lg sm:text-xl font-bold tracking-tight truncate">
+          <div className="qt-brand-text">
+            <h1 className="qt-title">
               {device ? `${device.familyName} • ${t.tasksSuffix}` : t.brandTitle}
             </h1>
-            <p className="text-xs text-slate-300 flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+            <p className="qt-subtitle">
+              <ShieldCheck className="w-3.5 h-3.5 qt-shield-icon" aria-hidden="true" />
               {t.brandSub}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="qt-controls">
           {returnUrl && (
             <button
               type="button"
               data-testid="tablet-home-btn"
               onClick={() => void handleReturnHome()}
               aria-label={t.homeBtnAria}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sky-400/20 hover:bg-sky-400/30 active:scale-95 border border-sky-300/40 text-xs font-bold tracking-wide text-sky-100 transition"
+              className="qt-pill-btn qt-home-btn"
             >
               <Home className="w-4 h-4" aria-hidden="true" />
               <span>{t.homeBtn}</span>
@@ -674,7 +716,7 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
             data-testid="tablet-lang-toggle"
             onClick={toggleLang}
             aria-label={t.langSwitchAria}
-            className="px-3 py-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold tracking-wide text-slate-100"
+            className="qt-pill-btn"
           >
             {t.langBadge}
           </button>
@@ -685,7 +727,7 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
             onClick={() => void handleToggleFullscreen()}
             aria-label={isFullscreen ? t.fullscreenExitAria : t.fullscreenEnterAria}
             aria-pressed={isFullscreen}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold tracking-wide text-slate-100 transition"
+            className="qt-pill-btn"
           >
             {isFullscreen ? (
               <>
@@ -704,11 +746,7 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
             <>
               <span
                 data-testid="tablet-idle-timer"
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-sm font-semibold border tabular-nums ${
-                  idleSecondsLeft <= 10
-                    ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
-                    : 'bg-white/10 border-white/15 text-slate-100'
-                }`}
+                className={`qt-idle-pill${idleSecondsLeft <= 10 ? ' qt-idle-pill-warn' : ''}`}
               >
                 <Clock className="w-4 h-4" aria-hidden="true" />
                 {idleSecondsLeft}{t.idleUnit}
@@ -717,7 +755,7 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
                 type="button"
                 data-testid="tablet-done-btn"
                 onClick={() => void lockSession(t.sessionLockedNotice)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 font-bold text-base transition"
+                className="qt-cta-amber qt-done-btn"
               >
                 <Lock className="w-4 h-4" aria-hidden="true" />
                 {t.doneBtn}
@@ -728,14 +766,14 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
       </header>
 
       {/* Main Content */}
-      <main className="max-w-4xl w-full mx-auto flex-1 flex flex-col">
+      <main className="qt-main">
         {errorMsg && (
           <div
             role="alert"
             data-testid="tablet-error"
-            className="mb-4 rounded-2xl bg-rose-500/15 border border-rose-400/40 px-4 py-3 text-sm sm:text-base text-rose-100 flex items-start gap-2.5"
+            className="qt-error"
           >
-            <AlertCircle className="w-5 h-5 text-rose-300 shrink-0 mt-0.5" aria-hidden="true" />
+            <AlertCircle className="w-5 h-5 qt-alert-icon-err" aria-hidden="true" />
             <span>{errorMsg}</span>
           </div>
         )}
@@ -744,9 +782,9 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
           <div
             role="status"
             data-testid="tablet-notice"
-            className="mb-4 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 px-4 py-3 text-sm sm:text-base text-emerald-100 flex items-center gap-2.5"
+            className="qt-notice"
           >
-            <CheckCircle2 className="w-5 h-5 text-emerald-300 shrink-0" aria-hidden="true" />
+            <CheckCircle2 className="w-5 h-5 qt-alert-icon-ok" aria-hidden="true" />
             <span>{noticeMsg}</span>
           </div>
         )}
@@ -755,13 +793,13 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
         {mode === 'unpaired' && (
           <section
             data-testid="tablet-pairing-view"
-            className="max-w-md w-full mx-auto my-auto bg-white/5 border border-white/15 rounded-3xl p-6 sm:p-8 backdrop-blur"
+            className="qt-panel qt-pairing-panel"
           >
-            <h2 className="text-2xl font-bold mb-2">{t.pairingTitle}</h2>
-            <p className="text-sm text-slate-300 mb-6">{t.pairingDesc}</p>
-            <form onSubmit={handlePairSubmit} className="space-y-4">
-              <div>
-                <label htmlFor="tablet-pair-code" className="block text-sm font-medium text-slate-200 mb-1.5">
+            <h2 className="qt-section-heading">{t.pairingTitle}</h2>
+            <p className="qt-pairing-desc">{t.pairingDesc}</p>
+            <form onSubmit={handlePairSubmit} className="qt-form">
+              <div className="qt-field">
+                <label htmlFor="tablet-pair-code" className="qt-label">
                   {t.pairingCodeLabel}
                 </label>
                 <input
@@ -772,11 +810,11 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
                   onChange={(e) => setPairCode(e.target.value.toUpperCase())}
                   placeholder="XXXX-XXXX"
                   autoComplete="off"
-                  className="w-full px-4 py-3.5 rounded-2xl bg-slate-950/70 border border-white/20 text-center text-xl font-mono tracking-widest text-white focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  className="qt-input qt-input-code"
                 />
               </div>
-              <div>
-                <label htmlFor="tablet-device-label" className="block text-sm font-medium text-slate-200 mb-1.5">
+              <div className="qt-field">
+                <label htmlFor="tablet-device-label" className="qt-label">
                   {t.deviceNameLabel}
                 </label>
                 <input
@@ -785,14 +823,14 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
                   value={deviceLabel}
                   onChange={(e) => setDeviceLabel(e.target.value)}
                   maxLength={48}
-                  className="w-full px-4 py-3 rounded-2xl bg-slate-950/70 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-amber-400"
+                  className="qt-input"
                 />
               </div>
               <button
                 type="submit"
                 data-testid="tablet-pair-submit"
                 disabled={loading}
-                className="w-full py-4 rounded-2xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 active:scale-[0.99] text-slate-950 font-bold text-lg transition"
+                className="qt-cta-amber qt-pair-submit"
               >
                 {loading ? t.pairingBusy : t.pairSubmit}
               </button>
@@ -802,11 +840,11 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
 
         {/* STATE 2: Avatar Picker (Shared Screen) */}
         {mode === 'roster' && (
-          <section data-testid="tablet-roster-view" className="flex-1 flex flex-col">
-            <div className="flex items-center justify-between mb-5">
+          <section data-testid="tablet-roster-view" className="qt-view-col">
+            <div className="qt-row-between">
               <div>
-                <h2 className="text-2xl sm:text-3xl font-bold">{t.whoTitle}</h2>
-                <p className="text-slate-300 text-sm sm:text-base mt-1">{t.whoSub}</p>
+                <h2 className="qt-roster-heading">{t.whoTitle}</h2>
+                <p className="qt-muted-copy">{t.whoSub}</p>
               </div>
               {device && (
                 <button
@@ -814,38 +852,37 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
                   onClick={() => void refreshRoster(device)}
                   disabled={loading}
                   aria-label={t.refreshRosterAria}
-                  className="p-3 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-slate-100 disabled:opacity-50"
+                  className="qt-icon-btn"
                 >
-                  <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`w-5 h-5${loading ? ' animate-spin' : ''}`} />
                 </button>
               )}
             </div>
 
             {children.length === 0 ? (
-              <div className="rounded-3xl bg-white/5 border border-white/15 p-8 text-center text-slate-300 my-auto">
+              <div className="qt-empty-card">
                 {loading ? t.loadingProfiles : t.noChildren}
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-5">
+              <div className="qt-roster-grid">
                 {children.map((child) => (
                   <button
                     key={child.id}
                     type="button"
                     data-testid={`tablet-avatar-${child.id}`}
                     onClick={() => handleSelectChild(child)}
-                    className="group rounded-3xl bg-white/10 hover:bg-white/15 border border-white/15 hover:border-amber-300/60 p-6 flex flex-col items-center gap-4 active:scale-[0.98] transition"
+                    className="qt-avatar-card"
                   >
-                    <Avatar
-                      src={child.avatarUrl || undefined}
+                    <TabletAvatar
+                      src={child.avatarUrl}
                       fallback={initialsFor(child.displayName, t.locale)}
                       size="xl"
-                      className="ring-4 ring-white/15 group-hover:ring-amber-300/60 transition"
                     />
-                    <span className="text-xl font-bold text-white truncate max-w-full">
+                    <span className="qt-avatar-name">
                       {child.displayName}
                     </span>
                     {!child.hasPin && (
-                      <span className="text-xs px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-300/40 text-amber-200">
+                      <span className="qt-pin-needed-badge">
                         {t.pinNeededBadge}
                       </span>
                     )}
@@ -854,12 +891,12 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
               </div>
             )}
 
-            <footer className="mt-auto pt-8 flex items-center justify-between text-xs text-slate-400">
+            <footer className="qt-footer">
               <span>{device?.deviceLabel || t.defaultDevice}</span>
               <button
                 type="button"
                 onClick={handleLocalUnpair}
-                className="underline hover:text-slate-200"
+                className="qt-link-btn"
               >
                 {t.unpairBtn}
               </button>
@@ -871,7 +908,7 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
         {mode === 'pin' && selectedChild && (
           <section
             data-testid="tablet-pin-view"
-            className="max-w-sm w-full mx-auto my-auto bg-white/5 border border-white/15 rounded-3xl p-6 flex flex-col items-center"
+            className="qt-panel qt-pin-panel"
           >
             <button
               type="button"
@@ -881,45 +918,41 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
                 setPin('');
                 setErrorMsg(null);
               }}
-              className="self-start inline-flex items-center gap-1.5 text-sm text-slate-300 hover:text-white mb-2"
+              className="qt-back-btn"
             >
               <ArrowLeft className="w-4 h-4" />
               {t.backBtn}
             </button>
 
-            <Avatar
-              src={selectedChild.avatarUrl || undefined}
+            <TabletAvatar
+              src={selectedChild.avatarUrl}
               fallback={initialsFor(selectedChild.displayName, t.locale)}
               size="lg"
-              className="ring-4 ring-amber-300/40 mb-3"
+              className="qt-pin-avatar"
             />
-            <h2 className="text-2xl font-bold">{selectedChild.displayName}</h2>
-            <p className="text-sm text-slate-300 mt-1 mb-5">{t.enterPinPrompt}</p>
+            <h2 className="qt-pin-name">{selectedChild.displayName}</h2>
+            <p className="qt-pin-prompt">{t.enterPinPrompt}</p>
 
             {/* 4-dot PIN indicator */}
-            <div className="flex items-center gap-4 mb-6" aria-label={`PIN digits: ${pin.length}`}>
+            <div className="qt-pin-dots" aria-label={`PIN digits: ${pin.length}`}>
               {[0, 1, 2, 3].map((idx) => (
                 <span
                   key={idx}
-                  className={`w-5 h-5 rounded-full border-2 transition ${
-                    idx < pin.length
-                      ? 'bg-amber-400 border-amber-400 scale-110'
-                      : 'border-white/40 bg-transparent'
-                  }`}
+                  className={`qt-pin-dot${idx < pin.length ? ' qt-pin-dot-filled' : ''}`}
                 />
               ))}
             </div>
 
             {/* Large touch keypad */}
-            <div className="grid grid-cols-3 gap-3 w-full">
-              {KEYPAD_ROWS.flat().map((digit) => (
+            <div className="qt-keypad">
+              {KEYPAD_DIGITS.map((digit) => (
                 <button
                   key={digit}
                   type="button"
                   data-testid={`tablet-pin-key-${digit}`}
                   disabled={loading}
                   onClick={() => handleDigit(digit)}
-                  className="h-16 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-95 text-2xl font-bold border border-white/15 disabled:opacity-50 transition"
+                  className="qt-key-btn"
                 >
                   {digit}
                 </button>
@@ -928,7 +961,7 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
                 type="button"
                 disabled={loading}
                 onClick={() => setPin('')}
-                className="h-16 rounded-2xl bg-white/5 hover:bg-white/15 text-sm font-semibold text-slate-200 border border-white/10"
+                className="qt-key-secondary"
               >
                 {t.clearBtn}
               </button>
@@ -937,7 +970,7 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
                 data-testid="tablet-pin-key-0"
                 disabled={loading}
                 onClick={() => handleDigit('0')}
-                className="h-16 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-95 text-2xl font-bold border border-white/15 disabled:opacity-50 transition"
+                className="qt-key-btn"
               >
                 0
               </button>
@@ -946,7 +979,7 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
                 aria-label={t.eraseAria}
                 disabled={loading || pin.length === 0}
                 onClick={handleBackspace}
-                className="h-16 rounded-2xl bg-white/5 hover:bg-white/15 flex items-center justify-center border border-white/10 disabled:opacity-40"
+                className="qt-key-secondary"
               >
                 <Delete className="w-6 h-6" />
               </button>
@@ -956,18 +989,17 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
 
         {/* STATE 4: Child Today's Assigned Tasks */}
         {mode === 'tasks' && selectedChild && (
-          <section data-testid="tablet-tasks-view" className="flex-1 flex flex-col">
-            <div className="flex items-center justify-between gap-3 mb-5">
-              <div className="flex items-center gap-3 min-w-0">
-                <Avatar
-                  src={selectedChild.avatarUrl || undefined}
+          <section data-testid="tablet-tasks-view" className="qt-view-col">
+            <div className="qt-row-between">
+              <div className="qt-task-header-left">
+                <TabletAvatar
+                  src={selectedChild.avatarUrl}
                   fallback={initialsFor(selectedChild.displayName, t.locale)}
                   size="md"
-                  className="ring-2 ring-amber-300/60"
                 />
-                <div className="min-w-0">
-                  <h2 className="text-2xl font-bold truncate">{t.greeting(selectedChild.displayName)}</h2>
-                  <p className="text-sm text-slate-300">{t.todaySub}</p>
+                <div className="qt-brand-text">
+                  <h2 className="qt-roster-heading">{t.greeting(selectedChild.displayName)}</h2>
+                  <p className="qt-muted-copy">{t.todaySub}</p>
                 </div>
               </div>
               <button
@@ -975,20 +1007,20 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
                 onClick={() => void handleRefreshTasks()}
                 disabled={loading}
                 aria-label={t.refreshTasksAria}
-                className="p-3 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-slate-100 disabled:opacity-50"
+                className="qt-icon-btn"
               >
-                <RefreshCw className={`w-5 h-5 ${loading ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-5 h-5${loading ? ' animate-spin' : ''}`} />
               </button>
             </div>
 
             {tasks.length === 0 ? (
-              <div className="rounded-3xl bg-white/5 border border-white/15 p-10 text-center my-auto">
-                <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto mb-3" />
-                <p className="text-xl font-bold">{t.emptyTasksTitle}</p>
-                <p className="text-sm text-slate-300 mt-1">{t.emptyTasksSub}</p>
+              <div className="qt-empty-card">
+                <CheckCircle2 className="w-12 h-12 qt-empty-icon" />
+                <p className="qt-empty-title">{t.emptyTasksTitle}</p>
+                <p className="qt-muted-copy">{t.emptyTasksSub}</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-4">
+              <div className="qt-task-list">
                 {tasks.map((task) => {
                   const badge = statusBadge(task, t);
                   const canSubmit = task.status === 'pending' || task.status === 'rejected';
@@ -998,24 +1030,24 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
                     <article
                       key={task.id}
                       data-testid={`tablet-task-card-${task.id}`}
-                      className="rounded-3xl bg-white/10 border border-white/15 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      className="qt-task-card"
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2 mb-2">
-                          <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold border ${badge.className}`}>
+                      <div className="qt-task-body">
+                        <div className="qt-badges">
+                          <span className={`qt-badge ${badge.className}`}>
                             {badge.label}
                           </span>
                           {task.pointsReward > 0 && (
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-amber-400/15 border border-amber-300/35 text-amber-200">
+                            <span className="qt-badge qt-badge-points">
                               {t.pointsLabel(task.pointsReward)}
                             </span>
                           )}
                         </div>
-                        <h3 className="text-xl sm:text-2xl font-bold text-white leading-snug">
+                        <h3 className="qt-task-title">
                           {task.title}
                         </h3>
                         {task.description && (
-                          <p className="text-sm text-slate-300 mt-1.5">{task.description}</p>
+                          <p className="qt-task-desc">{task.description}</p>
                         )}
                       </div>
 
@@ -1025,15 +1057,13 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
                           data-testid={`tablet-complete-btn-${task.id}`}
                           disabled={isBusy || Boolean(submittingTaskId)}
                           onClick={() => void handleCompleteTask(task)}
-                          className="w-full sm:w-auto min-w-[168px] py-5 px-8 rounded-2xl bg-emerald-400 hover:bg-emerald-300 active:scale-95 disabled:opacity-60 text-slate-950 font-extrabold text-2xl shadow-lg shadow-emerald-950/50 transition"
+                          className="qt-cta-emerald"
                         >
                           {isBusy ? t.savingBtn : t.doneTaskBtn}
                         </button>
                       ) : (
-                        <div
-                          className="w-full sm:w-auto min-w-[168px] py-4 px-5 rounded-2xl bg-white/5 border border-white/15 text-center text-sm font-semibold text-slate-200 flex items-center justify-center gap-2"
-                        >
-                          <CheckCircle2 className="w-5 h-5 text-emerald-300 shrink-0" />
+                        <div className="qt-side-status">
+                          <CheckCircle2 className="w-5 h-5 qt-alert-icon-ok" />
                           <span>{task.status === 'approved' ? t.sideApproved : t.sidePending}</span>
                         </div>
                       )}

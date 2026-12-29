@@ -363,4 +363,115 @@ describe('SharedTabletPage (kitchen shared tablet mode)', () => {
       unmount();
     }
   });
+
+  it('falls back to high-contrast initials when an avatar image fails to load', async () => {
+    localStorage.setItem(
+      'queki.sharedTabletDevice.v1',
+      JSON.stringify({
+        deviceId: 'dev-1',
+        deviceToken: 'device-token-12345678901234567890',
+        deviceLabel: 'Kitchen Tablet',
+        familyName: 'Test Family',
+      }),
+    );
+    apiMocks.getSharedTabletRoster.mockResolvedValueOnce({
+      deviceId: 'dev-1',
+      deviceLabel: 'Kitchen Tablet',
+      familyName: 'Test Family',
+      children: [
+        { id: 'c1', displayName: 'Ali', avatarUrl: 'https://invalid.local/broken.png', hasPin: true },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/tablet']}>
+        <SharedTabletPage />
+      </MemoryRouter>,
+    );
+
+    const img = await screen.findByAltText('AL');
+    fireEvent.error(img);
+
+    await waitFor(() => expect(screen.queryByAltText('AL')).not.toBeInTheDocument());
+    expect(screen.getByTestId('tablet-avatar-fallback')).toHaveTextContent('AL');
+  });
+
+  it('displays and completes both shared and personal tasks together when legacy APIs are missing', async () => {
+    localStorage.setItem(
+      'queki.sharedTabletDevice.v1',
+      JSON.stringify({
+        deviceId: 'dev-1',
+        deviceToken: 'device-token-12345678901234567890',
+        deviceLabel: 'Kitchen Tablet',
+        familyName: 'Test Family',
+      }),
+    );
+    apiMocks.unlockSharedTabletChild.mockResolvedValueOnce({
+      sessionToken: 'sess-token-12345678901234567890',
+      idleTimeoutMs: 30_000,
+      child: { id: 'c1', displayName: 'Ali', avatarUrl: null },
+      tasks: [
+        {
+          id: 't-shared',
+          title: 'Set the table',
+          description: 'Shared family task',
+          type: 'daily',
+          pointsReward: 10,
+          requiresApproval: true,
+          status: 'pending',
+          completionId: null,
+          dueDate: null,
+        },
+        {
+          id: 't-personal',
+          title: 'Tidy your room',
+          description: 'Personal task',
+          type: 'daily',
+          pointsReward: 15,
+          requiresApproval: false,
+          status: 'pending',
+          completionId: null,
+          dueDate: null,
+        },
+      ],
+    });
+    apiMocks.completeSharedTabletTask.mockResolvedValueOnce({
+      completionId: 'comp-shared',
+      status: 'pending_approval',
+      requiresApproval: true,
+      alreadyCompleted: false,
+    });
+
+    const origWakeLock = (navigator as unknown as { wakeLock?: unknown }).wakeLock;
+    const origMatchMedia = window.matchMedia;
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: undefined });
+    Object.defineProperty(window, 'matchMedia', { configurable: true, value: undefined });
+
+    try {
+      const onNavigateExternal = vi.fn();
+      render(
+        <MemoryRouter initialEntries={['/tablet?returnUrl=http%3A%2F%2F100.108.118.111%3A8787%2F']}>
+          <SharedTabletPage onNavigateExternal={onNavigateExternal} />
+        </MemoryRouter>,
+      );
+
+      fireEvent.click(await screen.findByTestId('tablet-avatar-c1'));
+      for (const d of ['1', '2', '3', '4']) {
+        fireEvent.click(screen.getByTestId(`tablet-pin-key-${d}`));
+      }
+
+      await waitFor(() => expect(screen.getByTestId('tablet-tasks-view')).toBeInTheDocument());
+      expect(screen.getByText('Set the table')).toBeInTheDocument();
+      expect(screen.getByText('Tidy your room')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('tablet-complete-btn-t-shared'));
+      await waitFor(() => expect(screen.getByText('Waiting for Parent Approval')).toBeInTheDocument());
+
+      fireEvent.click(screen.getByTestId('tablet-home-btn'));
+      await waitFor(() => expect(onNavigateExternal).toHaveBeenCalledWith('http://100.108.118.111:8787/'));
+    } finally {
+      Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: origWakeLock });
+      Object.defineProperty(window, 'matchMedia', { configurable: true, value: origMatchMedia });
+    }
+  });
 });

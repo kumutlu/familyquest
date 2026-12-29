@@ -22,68 +22,71 @@ import { installEarlyNotificationClickBridge } from './lib/pushClickBridge'
 // carry `?dev-preview=engagement`, we lazy-load the main `App` module just
 // like before.
 
+function isSharedTabletRoute(): boolean {
+  if (typeof window === 'undefined' || !window.location) return false
+  const path = window.location.pathname || ''
+  return path === '/tablet' || path === '/tablet/'
+}
+
+const isTabletBoot = isSharedTabletRoute()
+
 resetStartupMetrics()
 markStartupStage('APP_SCRIPT_READY')
 
 // ONE RELEASE ONLY: observe migration takeover and keep a guarded fallback
 // reload. The migration worker normally navigates legacy clients itself; the
 // listener's session marker prevents a second reload during that race.
-installServiceWorkerControllerListener(undefined, { migrationId: LEGACY_SW_MIGRATION_ID })
+try {
+  installServiceWorkerControllerListener(undefined, { migrationId: LEGACY_SW_MIGRATION_ID })
+} catch {
+  // Never let SW listener setup crash startup on legacy WebViews.
+}
 
-// Register the PWA service worker and wire a SAFE update path. The worker is
-// Normally built with `registerType: 'prompt'` + waiting semantics. This rescue
-// release temporarily enables immediate activation/claim for legacy clients;
-// in subsequent normal releases, `installServiceWorkerUpdateHandler` detects
-// the waiting worker and, once bootstrap has finished, tells it to
-// `skipWaiting()` and reloads — guaranteeing the user eventually runs the
-// current build SHA instead of a stale, SW-cached bundle (the Safari bug).
-//
-// `injectRegister` is set to `null` in vite.config.ts so registration is owned
-// here rather than by the plugin's injected script; this avoids a double
-// registration and lets us attach the update handler to the real registration.
 function registerServiceWorkerAndInstallUpdate(): void {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
-  // No service worker in development: the dev server + HMR must not be
-  // interfered with by a precaching SW (and the dev build is self-destroying).
   if (import.meta.env.MODE === 'development') return
-  navigator.serviceWorker
-    .register('/sw.js', { scope: '/' })
-    .then((registration) => {
-      installServiceWorkerUpdateHandler(registration)
-    })
-    .catch(() => {
-      // Registration failure is non-fatal: the app still works online, only
-      // offline/PWA is degraded. Never let it break bootstrap.
-    })
+  try {
+    navigator.serviceWorker
+      .register('/sw.js', { scope: '/' })
+      .then((registration) => {
+        installServiceWorkerUpdateHandler(registration)
+      })
+      .catch(() => {
+        // Registration failure is non-fatal: the app still works online.
+      })
+  } catch {
+    // Guard against older WebViews throwing synchronously on SW registration.
+  }
 }
 
 registerServiceWorkerAndInstallUpdate()
-installEarlyNotificationClickBridge()
+if (!isTabletBoot) {
+  installEarlyNotificationClickBridge()
+}
 
 // Classify chunk-load failures (e.g. a stale hashed asset after a deploy) as a
 // distinct, non-sensitive diagnostic rather than a generic timeout.
-installChunkLoadErrorMonitor()
+try {
+  installChunkLoadErrorMonitor()
+} catch {
+  // Non-fatal on legacy browsers.
+}
 
-// Apply the persisted appearance (Light/Dark/System) and start listening for OS
-// changes. The inline bootstrap in index.html already set the root `dark` class
-// before first paint to avoid a flash; this mirrors that into React state and
-// keeps it live.
-useAppearanceStore.getState().initAppearance()
+// Apply the persisted appearance (Light/Dark/System) for the main app.
+// Standalone `/tablet` always uses its own high-contrast dark theme.
+if (!isTabletBoot) {
+  useAppearanceStore.getState().initAppearance()
+}
 
-// PART 1 — Runtime build identifier. Proves which bundle is actually running
-// in the browser so stale-deployment regressions can be diagnosed from the
-// console / device logs.
-// Stable full-SHA marker consumed by the production Hosting deployment guard.
-// Keep the marker format independent of minifier property ordering.
 console.info(`[FamilyQuest Build SHA:${__FAMILYQUEST_BUILD_SHA__}]`, {
   commit: FAMILYQUEST_BUILD.sha,
   builtAt: FAMILYQUEST_BUILD.builtAt,
   createTaskAtomic: true,
 })
 
-// Common/startup strings for both supported languages are already bundled.
-// Begin language selection without making React wait for any feature namespace.
-void bootstrapI18n()
+if (!isTabletBoot) {
+  void bootstrapI18n()
+}
 
 markStartupStage('REACT_MOUNT_START')
 
@@ -124,10 +127,31 @@ async function mountPreviewIfRequested(root: HTMLElement): Promise<boolean> {
   return true
 }
 
+function renderTabletBootFallback(root: HTMLElement): void {
+  root.innerHTML =
+    '<div style="min-height:100vh;background:#020617;color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:24px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;box-sizing:border-box;">' +
+    '<div style="max-width:420px;width:100%;background:#111c2e;border:1px solid rgba(148,163,184,0.35);border-radius:20px;padding:24px;text-align:center;">' +
+    '<h1 style="margin:0 0 10px 0;font-size:22px;color:#ffffff;">Queki Kitchen Tablet</h1>' +
+    '<p style="margin:0 0 18px 0;font-size:14px;line-height:1.5;color:#cbd5e1;">Could not start the tablet screen. Please reload.<br/>Tablet ekranı başlatılamadı. Lütfen yenileyin.</p>' +
+    '<button type="button" onclick="window.location.reload()" style="background:#fbbf24;color:#020617;border:0;border-radius:12px;padding:12px 24px;font-size:15px;font-weight:800;cursor:pointer;">Reload / Yenile</button>' +
+    '</div></div>'
+}
+
 async function bootstrap() {
   const root = document.getElementById('root')!
   const mountedPreview = await mountPreviewIfRequested(root)
   if (mountedPreview) return
+  if (isTabletBoot) {
+    // Standalone /tablet entry: avoids pulling Firestore/Auth/Push/App.tsx into
+    // older Android Chrome & Fire Silk browsers.
+    const { default: SharedTabletEntry } = await import('./pages/SharedTabletEntry')
+    createRoot(root).render(
+      <StrictMode>
+        <SharedTabletEntry />
+      </StrictMode>,
+    )
+    return
+  }
   // Lazy-load the main app module so a broken transitive import in the
   // app graph can never block preview rendering.
   const { default: App } = await import('./App.tsx')
@@ -140,4 +164,9 @@ async function bootstrap() {
   )
 }
 
-void bootstrap()
+void bootstrap().catch(() => {
+  if (isTabletBoot) {
+    const root = document.getElementById('root')
+    if (root) renderTabletBootFallback(root)
+  }
+})
