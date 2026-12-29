@@ -502,4 +502,21 @@ describe('App auth routing and onboarding composition', () => {
     expect(window.location.pathname).toBe('/join-qr');
     expect(window.location.search).toBe('?token=test-qr-token-12345');
   });
+
+  it('allows an unauthenticated kitchen tablet to access /tablet without redirecting to login', async () => {
+    publishStore({
+      authStatus: 'unauthenticated',
+      authUser: null,
+      currentUser: null,
+      profileServerConfirmed: false,
+      appReady: true,
+    });
+    window.history.pushState({}, '', '/tablet?pair=ABCD2345');
+
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByTestId('shared-tablet-page')).toBeInTheDocument());
+    expect(window.location.pathname).toBe('/tablet');
+    expect(window.location.search).toBe('?pair=ABCD2345');
+  });
 });

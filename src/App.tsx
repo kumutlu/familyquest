@@ -21,6 +21,7 @@ import { AdultInvite } from './pages/AdultInvite';
 import { PendingMembership } from './pages/PendingMembership';
 import { NoFamilyChoice } from './pages/NoFamilyChoice';
 import { ChildQrScanPage } from './pages/ChildQrScanPage';
+import { SharedTabletPage } from './pages/SharedTabletPage';
 import { OnboardingFlow } from './onboarding/OnboardingFlow';
 
 import { PrivacyPolicy } from './pages/legal/PrivacyPolicy';
@@ -274,6 +275,7 @@ function App() {
           <Route path="/join/pending" element={<PendingMembership />} />
           <Route path="/no-family" element={<NoFamilyChoice />} />
           <Route path="/join-qr" element={<ChildQrScanPage />} />
+          <Route path="/tablet" element={<SharedTabletPage />} />
 
 
           {/* Public pre-auth onboarding. Rendered OUTSIDE <AppLayout> so it is

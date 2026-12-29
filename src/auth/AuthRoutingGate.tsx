@@ -58,6 +58,7 @@ const PUBLIC_PASSTHROUGH_PATHS = new Set([
   '/terms',
   '/account-deletion',
   '/join-qr',
+  '/tablet',
 ]);
 
 const isCurrentCreateRoute = (pathname: string, search: string) =>

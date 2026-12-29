@@ -43,6 +43,7 @@ import {
   getRoleLabel,
 } from '../lib/roles';
 import { useNotifications, type NotificationConnectionState } from '../lib/useNotifications';
+import { SharedTabletManagementCard } from '../components/settings/SharedTabletManagementCard';
 import {
   loadPushState,
   registerCurrentDevice,
@@ -522,6 +523,7 @@ export function Settings() {
         description={t('familyDesc')}
       >
         <FamilySettings />
+        {isParentOrOwner && <SharedTabletManagementCard />}
       </Section>
 
       {/* 3. NOTIFICATIONS */}

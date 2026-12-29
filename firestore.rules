@@ -2189,6 +2189,20 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // SHARED KITCHEN TABLET MODE — SERVER-ONLY ROOT LOOKUPS
+    // Pairing codes, device tokens, and session tokens are hashed and owned
+    // exclusively by the trusted backend (Admin SDK / Cloud Functions).
+    // Clients must never read or write any of these lookup collections.
+    match /sharedTabletPairingLookup/{codeHash} {
+      allow read, write: if false;
+    }
+    match /sharedTabletDeviceLookup/{deviceTokenHash} {
+      allow read, write: if false;
+    }
+    match /sharedTabletSessionLookup/{sessionTokenHash} {
+      allow read, write: if false;
+    }
+
 
     // ADULT INVITATION V2 — SERVER-ONLY ROOT COLLECTIONS
     // Invitation credentials, idempotency state, and preview abuse counters are
@@ -3265,6 +3279,26 @@ service cloud.firestore {
         allow read, write: if false;
       }
       match /qrIdempotency/{operationKey} {
+        allow read, write: if false;
+      }
+
+      // =========================================================================
+      // SHARED KITCHEN TABLET MODE — SERVER-OWNED COLLECTIONS
+      // =========================================================================
+      // Pairing records, registered tablet devices, child PIN hashes, and
+      // active tablet sessions are owned exclusively by the trusted backend
+      // (Admin SDK / Cloud Functions). Clients (parent, owner, or child) MUST
+      // NOT be able to read or write any of them.
+      match /shared_tablet_pairings/{pairingId} {
+        allow read, write: if false;
+      }
+      match /shared_tablets/{deviceId} {
+        allow read, write: if false;
+      }
+      match /child_tablet_pins/{childId} {
+        allow read, write: if false;
+      }
+      match /shared_tablet_sessions/{sessionId} {
         allow read, write: if false;
       }
 

@@ -319,3 +319,17 @@ export {
 // Owner/parent-only push notification diagnostic test callable.
 export { sendTestPushNotification } from './pushDiagnostics';
 
+// Shared kitchen tablet mode callables (one-time pairing, child PIN, 30s idle lock).
+export {
+  createSharedTabletPairingCode,
+  setChildTabletPin,
+  listSharedTablets,
+  revokeSharedTablet,
+  pairSharedTablet,
+  getSharedTabletRoster,
+  unlockSharedTabletChild,
+  getSharedTabletChildTasks,
+  completeSharedTabletTask,
+  lockSharedTabletSession,
+} from './sharedTabletMode';
+
