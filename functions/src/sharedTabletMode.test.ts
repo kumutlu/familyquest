@@ -16,6 +16,7 @@ vi.mock('firebase-functions/v2/https', () => ({
 import {
   completeSharedTabletTaskImpl,
   createSharedTabletPairingCodeImpl,
+  getSharedTabletChildRewardsImpl,
   getSharedTabletChildTasksImpl,
   getSharedTabletRosterImpl,
   lockSharedTabletSessionImpl,
@@ -571,5 +572,205 @@ describe('sharedTabletMode Cloud Functions', () => {
       ctx,
     );
     expect(ayseDay2Reassigned.completionId).toBe('child-2__t-shared-null__2026-12-30');
+  });
+
+  it('serves read-only child rewards matching shop eligibility, ordering, pending request isolation, and empty states', async () => {
+    const { db, ctx, advance } = setupFixture();
+    // child-1 (Ali): 50 pts; child-2 (Ayşe): 120 pts
+    db.documents.set('users/child-2', {
+      role: 'child',
+      familyId: 'fam-1',
+      displayName: 'Ayşe',
+      rewardPoints: 120,
+      lifetimeXP: 40,
+    });
+
+    await createSharedTabletPairingCodeImpl({ auth: { uid: 'parent-1' }, data: {} } as any, ctx);
+    const paired = await pairSharedTabletImpl({ data: { pairingCode: 'ABCD2345' } } as any, ctx);
+    await setChildTabletPinImpl({ auth: { uid: 'parent-1' }, data: { childId: 'child-1', pin: '1111' } } as any, ctx);
+    await setChildTabletPinImpl({ auth: { uid: 'parent-1' }, data: { childId: 'child-2', pin: '2222' } } as any, ctx);
+
+    // 1. Empty rewards state
+    const aliUnlockEmpty = await unlockSharedTabletChildImpl(
+      { data: { deviceToken: paired.deviceToken, childId: 'child-1', pin: '1111', tzOffsetMinutes: 0 } } as any,
+      ctx,
+    );
+    expect((aliUnlockEmpty as any).availablePoints).toBe(50);
+    const emptyRewards = await getSharedTabletChildRewardsImpl(
+      { data: { deviceToken: paired.deviceToken, sessionToken: aliUnlockEmpty.sessionToken } } as any,
+      ctx,
+    );
+    expect(emptyRewards.availablePoints).toBe(50);
+    expect(emptyRewards.rewards).toEqual([]);
+
+    // 2. Seed real Queki reward schema + edge cases
+    db.documents.set('families/fam-1/rewards/r-game', {
+      title: 'Extra Game Time',
+      description: '30 minutes after homework',
+      cost: 40,
+      icon: 'Gamepad2',
+      imageUrl: 'https://cdn.queki.app/rewards/game.png',
+      inventory: null,
+      isActive: true,
+    });
+    db.documents.set('families/fam-1/rewards/r-pizza', {
+      title: 'Pizza Night',
+      cost: 100,
+      icon: 'Pizza',
+      imageUrl: 'javascript:alert(1)',
+      inventory: 2,
+      isActive: true,
+    });
+    db.documents.set('families/fam-1/rewards/r-snack', {
+      title: 'Ice Cream',
+      cost: 20,
+      icon: 'Gift',
+      inventory: 1,
+      isActive: true,
+    });
+    db.documents.set('families/fam-1/rewards/r-oos', {
+      title: 'Movie Ticket',
+      cost: 10,
+      icon: 'Ticket',
+      inventory: 0,
+      isActive: true,
+    });
+    db.documents.set('families/fam-1/rewards/r-archived', {
+      title: 'Archived Reward',
+      cost: 5,
+      icon: 'Gift',
+      isActive: false,
+    });
+    db.documents.set('families/fam-1/rewards/r-sibling-only', {
+      title: 'Ayse Special',
+      cost: 10,
+      icon: 'Gift',
+      assigneeId: 'child-2',
+      isActive: true,
+    });
+    db.documents.set('families/fam-2/rewards/r-other-family', {
+      title: 'Other Family Reward',
+      cost: 10,
+      icon: 'Gift',
+      isActive: true,
+    });
+
+    // Redemptions: Ali has 1 pending_approval + 1 completed; Ayse has 1 pending (must NOT leak to Ali!)
+    db.documents.set('families/fam-1/redemptions/red-1', {
+      rewardId: 'r-game',
+      userId: 'child-1',
+      status: 'pending_approval',
+      costPaid: 40,
+    });
+    db.documents.set('families/fam-1/redemptions/red-2', {
+      rewardId: 'r-snack',
+      userId: 'child-1',
+      status: 'completed',
+      costPaid: 20,
+    });
+    db.documents.set('families/fam-1/redemptions/red-3', {
+      rewardId: 'r-pizza',
+      userId: 'child-2',
+      status: 'pending',
+      costPaid: 100,
+    });
+
+    const userBefore = JSON.stringify(db.documents.get('users/child-1'));
+    const notifCountBefore = [...db.documents.keys()].filter((k) => k.includes('/notifications/')).length;
+    const redCountBefore = [...db.documents.keys()].filter((k) => k.includes('/redemptions/')).length;
+
+    // 3. Ali requests rewards (passing spoofed childId/familyId — MUST be ignored!)
+    const aliRes = await getSharedTabletChildRewardsImpl(
+      {
+        data: {
+          deviceToken: paired.deviceToken,
+          sessionToken: aliUnlockEmpty.sessionToken,
+          childId: 'child-2',
+          familyId: 'fam-2',
+        },
+      } as any,
+      ctx,
+    );
+    expect(aliRes.child.id).toBe('child-1');
+    expect(aliRes.availablePoints).toBe(50);
+    // Ordering: available+affordable cheaper first (r-snack 20, r-game 40) -> unaffordable (r-pizza 100) -> out_of_stock (r-oos 10)
+    expect(aliRes.rewards.map((r) => r.id)).toEqual(['r-snack', 'r-game', 'r-pizza', 'r-oos']);
+    const aliJson = JSON.stringify(aliRes);
+    expect(aliJson).not.toContain('Archived Reward');
+    expect(aliJson).not.toContain('Ayse Special');
+    expect(aliJson).not.toContain('Other Family Reward');
+    expect(aliJson).not.toContain('javascript:');
+    expect(aliJson).not.toContain('child-2');
+
+    expect(aliRes.rewards.find((r) => r.id === 'r-snack')).toMatchObject({
+      affordable: true,
+      missingPoints: 0,
+      hasPendingRequest: false,
+      pendingRequestCount: 0,
+      inventory: 1,
+    });
+    expect(aliRes.rewards.find((r) => r.id === 'r-game')).toMatchObject({
+      affordable: true,
+      missingPoints: 0,
+      imageUrl: 'https://cdn.queki.app/rewards/game.png',
+      hasPendingRequest: true,
+      pendingRequestCount: 1,
+      inventory: null,
+    });
+    expect(aliRes.rewards.find((r) => r.id === 'r-pizza')).toMatchObject({
+      affordable: false,
+      missingPoints: 50,
+      imageUrl: null,
+      hasPendingRequest: false, // Ayse's pending redemption MUST NOT leak to Ali
+      pendingRequestCount: 0,
+      inventory: 2,
+    });
+    expect(aliRes.rewards.find((r) => r.id === 'r-oos')).toMatchObject({
+      availability: 'out_of_stock',
+      affordable: false,
+      missingPoints: 0,
+    });
+
+    // Strictly read-only on users, redemptions, and notifications
+    expect(JSON.stringify(db.documents.get('users/child-1'))).toBe(userBefore);
+    expect([...db.documents.keys()].filter((k) => k.includes('/notifications/')).length).toBe(notifCountBefore);
+    expect([...db.documents.keys()].filter((k) => k.includes('/redemptions/')).length).toBe(redCountBefore);
+
+    // 4. Ayse unlocks (120 pts): can afford r-pizza, sees her own pending request, does NOT see Ali's
+    const ayseUnlock = await unlockSharedTabletChildImpl(
+      { data: { deviceToken: paired.deviceToken, childId: 'child-2', pin: '2222', tzOffsetMinutes: 0 } } as any,
+      ctx,
+    );
+    const ayseRes = await getSharedTabletChildRewardsImpl(
+      { data: { deviceToken: paired.deviceToken, sessionToken: ayseUnlock.sessionToken } } as any,
+      ctx,
+    );
+    expect(ayseRes.availablePoints).toBe(120);
+    expect(ayseRes.rewards.map((r) => r.id)).toEqual(['r-sibling-only', 'r-snack', 'r-game', 'r-pizza', 'r-oos']);
+    expect(ayseRes.rewards.find((r) => r.id === 'r-pizza')).toMatchObject({
+      affordable: true,
+      missingPoints: 0,
+      hasPendingRequest: true,
+      pendingRequestCount: 1,
+    });
+    expect(ayseRes.rewards.find((r) => r.id === 'r-game')).toMatchObject({
+      hasPendingRequest: false, // Ali's pending redemption MUST NOT leak to Ayse
+      pendingRequestCount: 0,
+    });
+
+    // 5. Expired / unauthorized session rejection
+    advance(TABLET_SESSION_IDLE_TIMEOUT_MS + 1000);
+    await expect(
+      getSharedTabletChildRewardsImpl(
+        { data: { deviceToken: paired.deviceToken, sessionToken: ayseUnlock.sessionToken } } as any,
+        ctx,
+      ),
+    ).rejects.toThrow('SESSION_EXPIRED');
+    await expect(
+      getSharedTabletChildRewardsImpl(
+        { data: { deviceToken: '', sessionToken: 'invalid' } } as any,
+        ctx,
+      ),
+    ).rejects.toThrow('DEVICE_TOKEN_REQUIRED');
   });
 });

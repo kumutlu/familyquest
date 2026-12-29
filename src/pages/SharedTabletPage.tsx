@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Clock, Delete, Home, Lock, Maximize2, Minimize2, RefreshCw, ShieldCheck, Tablet, ArrowLeft, AlertCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Delete, Gamepad2, Gift, Home, ListChecks, Lock, Maximize2, Minimize2, Pizza, RefreshCw, ShieldCheck, Star, Tablet, Ticket, ArrowLeft, AlertCircle } from 'lucide-react';
 import './sharedTabletCompat.css';
 import {
   clearPairedTabletHandle,
   completeSharedTabletTask,
+  getSharedTabletChildRewards,
   getSharedTabletChildTasks,
   getSharedTabletRoster,
   lockSharedTabletSession,
@@ -20,6 +21,7 @@ import {
   unlockSharedTabletChild,
   type PairedTabletHandle,
   type SharedTabletChild,
+  type SharedTabletReward,
   type SharedTabletTask,
   type TabletLang,
 } from '../lib/sharedTabletApi';
@@ -86,6 +88,21 @@ const COPY = {
     fullscreenExitAria: 'Exit fullscreen',
     homeBtn: 'Home',
     homeBtnAria: 'Return to home screen',
+    tabTasks: 'Tasks',
+    tabRewards: 'Rewards',
+    availablePointsLabel: 'Available points',
+    pointsBadge: (pts: number) => `${pts} pts`,
+    rewardsSub: 'Your available family rewards',
+    rewardsViewOnlyNote: 'View only — ask a parent to redeem from your own Queki account.',
+    refreshRewardsAria: 'Refresh rewards',
+    loadingRewards: 'Loading rewards…',
+    emptyRewardsTitle: 'No rewards yet',
+    emptyRewardsSub: 'Rewards added by your parents will appear here.',
+    rewardEnough: 'Enough points!',
+    rewardMissing: (pts: number) => `Need ${pts} more`,
+    rewardOutOfStock: 'Out of stock',
+    rewardPendingRequest: (n: number) => (n > 1 ? `Pending request (${n})` : 'Pending request'),
+    rewardStockLeft: (n: number) => `${n} left`,
     locale: 'en-GB',
   },
   tr: {
@@ -144,6 +161,21 @@ const COPY = {
     fullscreenExitAria: 'Tam ekrandan çık',
     homeBtn: 'Ana Ekran',
     homeBtnAria: 'Ana ekrana dön',
+    tabTasks: 'Görevler',
+    tabRewards: 'Ödüller',
+    availablePointsLabel: 'Kullanılabilir puan',
+    pointsBadge: (pts: number) => `${pts} puan`,
+    rewardsSub: 'Sana açık aile ödülleri',
+    rewardsViewOnlyNote: 'Yalnızca görüntüleme — harcama ve talep için kendi Queki hesabını veya ebeveynini kullan.',
+    refreshRewardsAria: 'Ödülleri yenile',
+    loadingRewards: 'Ödüller yükleniyor…',
+    emptyRewardsTitle: 'Henüz ödül yok',
+    emptyRewardsSub: 'Ebeveynlerinin eklediği ödüller burada görünecek.',
+    rewardEnough: 'Puanın yeterli!',
+    rewardMissing: (pts: number) => `${pts} puan eksik`,
+    rewardOutOfStock: 'Stokta yok',
+    rewardPendingRequest: (n: number) => (n > 1 ? `Bekleyen talep (${n})` : 'Bekleyen talep'),
+    rewardStockLeft: (n: number) => `Stok: ${n}`,
     locale: 'tr-TR',
   },
 } as const;
@@ -190,6 +222,61 @@ function TabletAvatar({
       ) : (
         <span data-testid="tablet-avatar-fallback" className="qt-avatar-initials">
           {fallback}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function rewardVisualClass(reward: SharedTabletReward): string {
+  if (reward.availability === 'out_of_stock') return 'qt-reward-visual-oos';
+  if (reward.icon === 'Gamepad2') return 'qt-reward-visual-blue';
+  if (reward.icon === 'Pizza') return 'qt-reward-visual-gold';
+  if (reward.icon === 'Ticket') return 'qt-reward-visual-mint';
+  if (reward.icon === 'Gift') return 'qt-reward-visual-violet';
+  let hash = 0;
+  const key = reward.id || reward.title || 'reward';
+  for (let i = 0; i < key.length; i += 1) {
+    hash = ((hash << 5) - hash + key.charCodeAt(i)) | 0;
+  }
+  const palette = [
+    'qt-reward-visual-violet',
+    'qt-reward-visual-blue',
+    'qt-reward-visual-mint',
+    'qt-reward-visual-gold',
+  ];
+  return palette[Math.abs(hash) % palette.length]!;
+}
+
+function RewardIconGlyph({ icon }: { icon: string }) {
+  if (icon === 'Gamepad2') return <Gamepad2 size={30} aria-hidden="true" />;
+  if (icon === 'Pizza') return <Pizza size={30} aria-hidden="true" />;
+  if (icon === 'Ticket') return <Ticket size={30} aria-hidden="true" />;
+  return <Gift size={30} aria-hidden="true" />;
+}
+
+function TabletRewardVisual({ reward }: { reward: SharedTabletReward }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [reward.imageUrl]);
+
+  const showImg = Boolean(reward.imageUrl) && !imgFailed;
+  return (
+    <div className={`qt-reward-visual ${rewardVisualClass(reward)}`}>
+      {showImg ? (
+        <img
+          src={reward.imageUrl || undefined}
+          alt={reward.title}
+          loading="eager"
+          decoding="async"
+          onError={() => setImgFailed(true)}
+          className="qt-reward-img"
+        />
+      ) : (
+        <span data-testid={`tablet-reward-icon-${reward.id}`}>
+          <RewardIconGlyph icon={reward.icon} />
         </span>
       )}
     </div>
@@ -304,10 +391,16 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
 
   // Keep sessionToken strictly in React memory so refresh/close locks the screen automatically.
   const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const [activeChildTab, setActiveChildTab] = useState<'tasks' | 'rewards'>('tasks');
+  const [availablePoints, setAvailablePoints] = useState<number | null>(null);
   const [tasks, setTasks] = useState<SharedTabletTask[]>([]);
+  const [rewards, setRewards] = useState<SharedTabletReward[]>([]);
+  const [rewardsLoaded, setRewardsLoaded] = useState(false);
+  const [rewardsLoading, setRewardsLoading] = useState(false);
   const [idleSecondsLeft, setIdleSecondsLeft] = useState(DEFAULT_IDLE_SECONDS);
   const idleDeadlineRef = useRef<number>(0);
   const idleTimeoutSecRef = useRef<number>(DEFAULT_IDLE_SECONDS);
+  const sessionEpochRef = useRef<number>(0);
 
   const [loading, setLoading] = useState(false);
   const [submittingTaskId, setSubmittingTaskId] = useState<string | null>(null);
@@ -402,9 +495,15 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
   const lockSession = useCallback(async (reasonNotice?: string) => {
     const activeDevice = deviceRef.current;
     const activeSession = sessionTokenRef.current;
+    sessionEpochRef.current += 1;
     sessionTokenRef.current = null;
     setSessionToken(null);
+    setActiveChildTab('tasks');
+    setAvailablePoints(null);
     setTasks([]);
+    setRewards([]);
+    setRewardsLoaded(false);
+    setRewardsLoading(false);
     setSelectedChild(null);
     setPin('');
     setSubmittingTaskId(null);
@@ -515,6 +614,7 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
 
   useEffect(() => {
     return () => {
+      sessionEpochRef.current += 1;
       const d = deviceRef.current;
       const s = sessionTokenRef.current;
       if (d && s) {
@@ -561,17 +661,30 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
 
   const submitPin = useCallback(async (nextPin: string) => {
     if (!device || !selectedChild || nextPin.length !== 4) return;
+    const epoch = ++sessionEpochRef.current;
     setLoading(true);
     setErrorMsg(null);
     try {
       const res = await unlockSharedTabletChild(device.deviceToken, selectedChild.id, nextPin);
+      if (sessionEpochRef.current !== epoch) return;
       const sec = Math.max(10, Math.round((res.idleTimeoutMs || 30_000) / 1000));
+      sessionTokenRef.current = res.sessionToken;
       setSessionToken(res.sessionToken);
+      setActiveChildTab('tasks');
+      setAvailablePoints(
+        typeof res.availablePoints === 'number' && Number.isFinite(res.availablePoints)
+          ? res.availablePoints
+          : null,
+      );
       setTasks(res.tasks || []);
+      setRewards([]);
+      setRewardsLoaded(false);
+      setRewardsLoading(false);
       setPin('');
       resetIdleTimer(sec);
       setMode('tasks');
     } catch (err) {
+      if (sessionEpochRef.current !== epoch) return;
       const parsed = parseTabletError(err, langRef.current);
       setPin('');
       if (parsed.deviceRevoked) {
@@ -581,7 +694,9 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
       }
       setErrorMsg(parsed.message);
     } finally {
-      setLoading(false);
+      if (sessionEpochRef.current === epoch) {
+        setLoading(false);
+      }
     }
   }, [device, selectedChild, resetIdleTimer]);
 
@@ -602,14 +717,21 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
 
   const handleRefreshTasks = async () => {
     if (!device || !sessionToken) return;
+    const epoch = sessionEpochRef.current;
+    const activeToken = sessionToken;
     resetIdleTimer();
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await getSharedTabletChildTasks(device.deviceToken, sessionToken);
+      const res = await getSharedTabletChildTasks(device.deviceToken, activeToken);
+      if (sessionEpochRef.current !== epoch || sessionTokenRef.current !== activeToken) return;
       setTasks(res.tasks || []);
+      if (typeof res.availablePoints === 'number' && Number.isFinite(res.availablePoints)) {
+        setAvailablePoints(res.availablePoints);
+      }
       resetIdleTimer(Math.max(10, Math.round((res.idleTimeoutMs || 30_000) / 1000)));
     } catch (err) {
+      if (sessionEpochRef.current !== epoch || sessionTokenRef.current !== activeToken) return;
       const parsed = parseTabletError(err, langRef.current);
       if (parsed.sessionExpired) {
         void lockSession(parsed.message);
@@ -617,19 +739,82 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
       }
       setErrorMsg(parsed.message);
     } finally {
-      setLoading(false);
+      if (sessionEpochRef.current === epoch && sessionTokenRef.current === activeToken) {
+        setLoading(false);
+      }
+    }
+  };
+
+  const handleLoadRewards = useCallback(async () => {
+    const activeDevice = deviceRef.current;
+    const activeToken = sessionTokenRef.current;
+    if (!activeDevice || !activeToken) return;
+    const epoch = sessionEpochRef.current;
+    resetIdleTimer();
+    setRewardsLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await getSharedTabletChildRewards(activeDevice.deviceToken, activeToken);
+      // Discard late responses after lock, exit, or child switch!
+      if (sessionEpochRef.current !== epoch || sessionTokenRef.current !== activeToken) return;
+      setAvailablePoints(
+        typeof res.availablePoints === 'number' && Number.isFinite(res.availablePoints)
+          ? res.availablePoints
+          : 0,
+      );
+      setRewards(Array.isArray(res.rewards) ? res.rewards : []);
+      setRewardsLoaded(true);
+      resetIdleTimer(Math.max(10, Math.round((res.idleTimeoutMs || 30_000) / 1000)));
+    } catch (err) {
+      if (sessionEpochRef.current !== epoch || sessionTokenRef.current !== activeToken) return;
+      const parsed = parseTabletError(err, langRef.current);
+      if (parsed.sessionExpired) {
+        void lockSession(parsed.message);
+        return;
+      }
+      if (parsed.deviceRevoked) {
+        sessionEpochRef.current += 1;
+        sessionTokenRef.current = null;
+        clearPairedTabletHandle();
+        setDevice(null);
+        setSessionToken(null);
+        setActiveChildTab('tasks');
+        setAvailablePoints(null);
+        setTasks([]);
+        setRewards([]);
+        setRewardsLoaded(false);
+        setMode('unpaired');
+      }
+      setErrorMsg(parsed.message);
+    } finally {
+      if (sessionEpochRef.current === epoch && sessionTokenRef.current === activeToken) {
+        setRewardsLoading(false);
+      }
+    }
+  }, [lockSession, resetIdleTimer]);
+
+  const handleSelectChildTab = (tab: 'tasks' | 'rewards') => {
+    setErrorMsg(null);
+    setNoticeMsg(null);
+    setActiveChildTab(tab);
+    resetIdleTimer();
+    if (tab === 'rewards') {
+      void handleLoadRewards();
     }
   };
 
   const handleCompleteTask = async (task: SharedTabletTask) => {
     if (!device || !sessionToken || submittingTaskId) return;
     if (task.status === 'pending_approval' || task.status === 'approved') return;
+    const epoch = sessionEpochRef.current;
+    const activeToken = sessionToken;
     resetIdleTimer();
     setSubmittingTaskId(task.id);
     setErrorMsg(null);
     setNoticeMsg(null);
     try {
-      const res = await completeSharedTabletTask(device.deviceToken, sessionToken, task.id);
+      const res = await completeSharedTabletTask(device.deviceToken, activeToken, task.id);
+      if (sessionEpochRef.current !== epoch || sessionTokenRef.current !== activeToken) return;
       setTasks((prev) =>
         prev.map((item) =>
           item.id === task.id
@@ -646,29 +831,46 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
       );
       resetIdleTimer();
     } catch (err) {
+      if (sessionEpochRef.current !== epoch || sessionTokenRef.current !== activeToken) return;
       const parsed = parseTabletError(err, langRef.current);
       if (parsed.sessionExpired) {
         void lockSession(parsed.message);
         return;
       }
       if (parsed.deviceRevoked) {
+        sessionEpochRef.current += 1;
+        sessionTokenRef.current = null;
         clearPairedTabletHandle();
         setDevice(null);
         setSessionToken(null);
+        setActiveChildTab('tasks');
+        setAvailablePoints(null);
+        setTasks([]);
+        setRewards([]);
+        setRewardsLoaded(false);
         setMode('unpaired');
       }
       setErrorMsg(parsed.message);
     } finally {
-      setSubmittingTaskId(null);
+      if (sessionEpochRef.current === epoch && sessionTokenRef.current === activeToken) {
+        setSubmittingTaskId(null);
+      }
     }
   };
 
   const handleLocalUnpair = () => {
+    sessionEpochRef.current += 1;
+    sessionTokenRef.current = null;
     clearPairedTabletHandle();
     setDevice(null);
     setSessionToken(null);
+    setActiveChildTab('tasks');
+    setAvailablePoints(null);
     setChildren([]);
     setTasks([]);
+    setRewards([]);
+    setRewardsLoaded(false);
+    setRewardsLoading(false);
     setSelectedChild(null);
     setMode('unpaired');
     setNoticeMsg(t.unpairedNotice);
@@ -987,9 +1189,9 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
           </section>
         )}
 
-        {/* STATE 4: Child Today's Assigned Tasks */}
+        {/* STATE 4: Child Unlocked View (Tasks + Read-Only Rewards Tabs) */}
         {mode === 'tasks' && selectedChild && (
-          <section data-testid="tablet-tasks-view" className="qt-view-col">
+          <section className="qt-view-col">
             <div className="qt-row-between">
               <div className="qt-task-header-left">
                 <TabletAvatar
@@ -999,77 +1201,198 @@ export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps =
                 />
                 <div className="qt-brand-text">
                   <h2 className="qt-roster-heading">{t.greeting(selectedChild.displayName)}</h2>
-                  <p className="qt-muted-copy">{t.todaySub}</p>
+                  <p className="qt-muted-copy">
+                    {activeChildTab === 'tasks' ? t.todaySub : t.rewardsSub}
+                  </p>
+                  {availablePoints !== null && (
+                    <span className="qt-child-points-pill" data-testid="tablet-header-points">
+                      <Star size={14} aria-hidden="true" />
+                      <span>{t.pointsBadge(availablePoints)}</span>
+                    </span>
+                  )}
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => void handleRefreshTasks()}
-                disabled={loading}
-                aria-label={t.refreshTasksAria}
+                onClick={() => void (activeChildTab === 'tasks' ? handleRefreshTasks() : handleLoadRewards())}
+                disabled={activeChildTab === 'tasks' ? loading : rewardsLoading}
+                aria-label={activeChildTab === 'tasks' ? t.refreshTasksAria : t.refreshRewardsAria}
                 className="qt-icon-btn"
               >
-                <RefreshCw className={`w-5 h-5${loading ? ' animate-spin' : ''}`} />
+                <RefreshCw className={`w-5 h-5${(activeChildTab === 'tasks' ? loading : rewardsLoading) ? ' animate-spin' : ''}`} />
               </button>
             </div>
 
-            {tasks.length === 0 ? (
-              <div className="qt-empty-card">
-                <CheckCircle2 className="w-12 h-12 qt-empty-icon" />
-                <p className="qt-empty-title">{t.emptyTasksTitle}</p>
-                <p className="qt-muted-copy">{t.emptyTasksSub}</p>
+            <div className="qt-tab-bar" role="tablist" aria-label="Child sections">
+              <button
+                type="button"
+                role="tab"
+                data-testid="tablet-tab-tasks"
+                aria-selected={activeChildTab === 'tasks'}
+                onClick={() => handleSelectChildTab('tasks')}
+                className={`qt-tab-btn${activeChildTab === 'tasks' ? ' qt-tab-btn-active' : ''}`}
+              >
+                <ListChecks size={18} aria-hidden="true" />
+                <span>{t.tabTasks}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                data-testid="tablet-tab-rewards"
+                aria-selected={activeChildTab === 'rewards'}
+                onClick={() => handleSelectChildTab('rewards')}
+                className={`qt-tab-btn${activeChildTab === 'rewards' ? ' qt-tab-btn-active' : ''}`}
+              >
+                <Gift size={18} aria-hidden="true" />
+                <span>{t.tabRewards}</span>
+              </button>
+            </div>
+
+            {activeChildTab === 'tasks' ? (
+              <div data-testid="tablet-tasks-view" className="qt-view-col">
+                {tasks.length === 0 ? (
+                  <div className="qt-empty-card">
+                    <CheckCircle2 className="w-12 h-12 qt-empty-icon" />
+                    <p className="qt-empty-title">{t.emptyTasksTitle}</p>
+                    <p className="qt-muted-copy">{t.emptyTasksSub}</p>
+                  </div>
+                ) : (
+                  <div className="qt-task-list">
+                    {tasks.map((task) => {
+                      const badge = statusBadge(task, t);
+                      const canSubmit = task.status === 'pending' || task.status === 'rejected';
+                      const isBusy = submittingTaskId === task.id;
+
+                      return (
+                        <article
+                          key={task.id}
+                          data-testid={`tablet-task-card-${task.id}`}
+                          className="qt-task-card"
+                        >
+                          <div className="qt-task-body">
+                            <div className="qt-badges">
+                              <span className={`qt-badge ${badge.className}`}>
+                                {badge.label}
+                              </span>
+                              {task.pointsReward > 0 && (
+                                <span className="qt-badge qt-badge-points">
+                                  {t.pointsLabel(task.pointsReward)}
+                                </span>
+                              )}
+                            </div>
+                            <h3 className="qt-task-title">
+                              {task.title}
+                            </h3>
+                            {task.description && (
+                              <p className="qt-task-desc">{task.description}</p>
+                            )}
+                          </div>
+
+                          {canSubmit ? (
+                            <button
+                              type="button"
+                              data-testid={`tablet-complete-btn-${task.id}`}
+                              disabled={isBusy || Boolean(submittingTaskId)}
+                              onClick={() => void handleCompleteTask(task)}
+                              className="qt-cta-emerald"
+                            >
+                              {isBusy ? t.savingBtn : t.doneTaskBtn}
+                            </button>
+                          ) : (
+                            <div className="qt-side-status">
+                              <CheckCircle2 className="w-5 h-5 qt-alert-icon-ok" />
+                              <span>{task.status === 'approved' ? t.sideApproved : t.sidePending}</span>
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             ) : (
-              <div className="qt-task-list">
-                {tasks.map((task) => {
-                  const badge = statusBadge(task, t);
-                  const canSubmit = task.status === 'pending' || task.status === 'rejected';
-                  const isBusy = submittingTaskId === task.id;
-
-                  return (
-                    <article
-                      key={task.id}
-                      data-testid={`tablet-task-card-${task.id}`}
-                      className="qt-task-card"
-                    >
-                      <div className="qt-task-body">
-                        <div className="qt-badges">
-                          <span className={`qt-badge ${badge.className}`}>
-                            {badge.label}
-                          </span>
-                          {task.pointsReward > 0 && (
-                            <span className="qt-badge qt-badge-points">
-                              {t.pointsLabel(task.pointsReward)}
-                            </span>
-                          )}
-                        </div>
-                        <h3 className="qt-task-title">
-                          {task.title}
-                        </h3>
-                        {task.description && (
-                          <p className="qt-task-desc">{task.description}</p>
-                        )}
+              <div data-testid="tablet-rewards-view" className="qt-view-col">
+                <div className="qt-points-hero" data-testid="tablet-rewards-points-hero">
+                  <div className="qt-points-hero-main">
+                    <span className="qt-points-star" aria-hidden="true">★</span>
+                    <div>
+                      <div className="qt-points-hero-value" data-testid="tablet-rewards-points-value">
+                        {availablePoints ?? 0}
                       </div>
+                      <div className="qt-points-hero-label">{t.availablePointsLabel}</div>
+                    </div>
+                  </div>
+                  <p className="qt-points-hero-note">{t.rewardsViewOnlyNote}</p>
+                </div>
 
-                      {canSubmit ? (
-                        <button
-                          type="button"
-                          data-testid={`tablet-complete-btn-${task.id}`}
-                          disabled={isBusy || Boolean(submittingTaskId)}
-                          onClick={() => void handleCompleteTask(task)}
-                          className="qt-cta-emerald"
+                {rewardsLoading && !rewardsLoaded ? (
+                  <div className="qt-empty-card">{t.loadingRewards}</div>
+                ) : rewards.length === 0 ? (
+                  <div className="qt-empty-card" data-testid="tablet-rewards-empty">
+                    <Gift className="qt-empty-gift-icon" aria-hidden="true" />
+                    <p className="qt-empty-title">{t.emptyRewardsTitle}</p>
+                    <p className="qt-muted-copy">{t.emptyRewardsSub}</p>
+                  </div>
+                ) : (
+                  <div className="qt-reward-grid" data-testid="tablet-rewards-grid">
+                    {rewards.map((reward) => {
+                      const isOos = reward.availability === 'out_of_stock';
+                      const cardStateClass = isOos
+                        ? ' qt-reward-card-oos'
+                        : reward.affordable
+                          ? ' qt-reward-card-ready'
+                          : ' qt-reward-card-missing';
+
+                      return (
+                        <article
+                          key={reward.id}
+                          data-testid={`tablet-reward-card-${reward.id}`}
+                          className={`qt-reward-card${cardStateClass}`}
                         >
-                          {isBusy ? t.savingBtn : t.doneTaskBtn}
-                        </button>
-                      ) : (
-                        <div className="qt-side-status">
-                          <CheckCircle2 className="w-5 h-5 qt-alert-icon-ok" />
-                          <span>{task.status === 'approved' ? t.sideApproved : t.sidePending}</span>
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
+                          <TabletRewardVisual reward={reward} />
+                          <h3 className="qt-reward-title">{reward.title}</h3>
+                          {reward.description && (
+                            <p className="qt-reward-desc">{reward.description}</p>
+                          )}
+                          <div className="qt-reward-meta">
+                            <span className={`qt-reward-cost-pill${isOos ? ' qt-reward-cost-oos' : ''}`}>
+                              ★ {reward.cost}
+                            </span>
+
+                            {isOos ? (
+                              <span className="qt-reward-status qt-reward-status-oos">
+                                {t.rewardOutOfStock}
+                              </span>
+                            ) : reward.affordable ? (
+                              <span className="qt-reward-status qt-reward-status-ready">
+                                {t.rewardEnough}
+                              </span>
+                            ) : (
+                              <span className="qt-reward-status qt-reward-status-missing">
+                                {t.rewardMissing(reward.missingPoints)}
+                              </span>
+                            )}
+
+                            {reward.hasPendingRequest && (
+                              <span
+                                className="qt-reward-pending-pill"
+                                data-testid={`tablet-reward-pending-${reward.id}`}
+                              >
+                                {t.rewardPendingRequest(reward.pendingRequestCount)}
+                              </span>
+                            )}
+
+                            {!isOos && reward.inventory !== null && (
+                              <span className="qt-reward-stock">
+                                {t.rewardStockLeft(reward.inventory)}
+                              </span>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </section>

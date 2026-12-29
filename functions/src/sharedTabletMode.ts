@@ -70,6 +70,21 @@ export interface SharedTabletTaskView {
   dueDate: string | null;
 }
 
+export interface SharedTabletRewardView {
+  id: string;
+  title: string;
+  description: string | null;
+  cost: number;
+  icon: string;
+  imageUrl: string | null;
+  inventory: number | null;
+  availability: 'available' | 'out_of_stock';
+  affordable: boolean;
+  missingPoints: number;
+  hasPendingRequest: boolean;
+  pendingRequestCount: number;
+}
+
 // --- Pure Helpers ----------------------------------------------------------
 
 export function hashSha256(value: string): string {
@@ -220,6 +235,117 @@ export function isSharedAllChildrenTask(assigneeId: unknown): boolean {
 
 export function isTaskAssignedToChild(assigneeId: unknown, childId: string): boolean {
   return assigneeId === childId || isSharedAllChildrenTask(assigneeId);
+}
+
+export function normalizeSpendablePoints(raw: unknown): number {
+  return typeof raw === 'number' && Number.isFinite(raw) ? Math.max(0, raw) : 0;
+}
+
+export function sanitizeRewardImageUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2048) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function isPendingRedemptionStatus(status: unknown): boolean {
+  return status === 'pending' || status === 'pending_approval' || status === 'requested';
+}
+
+export function isRewardVisibleToChild(data: Record<string, any>, childId: string): boolean {
+  if (data.isActive === false) return false;
+  if (typeof data.assigneeId === 'string' && data.assigneeId.trim() !== '' && data.assigneeId !== childId) {
+    return false;
+  }
+  if (typeof data.childId === 'string' && data.childId.trim() !== '' && data.childId !== childId) {
+    return false;
+  }
+  return true;
+}
+
+export function selectChildVisibleRewards(
+  rewards: Array<{ id: string; data: Record<string, any> }>,
+  redemptions: Array<{ id: string; data: Record<string, any> }>,
+  childId: string,
+  availablePoints: number,
+): SharedTabletRewardView[] {
+  const safePoints = normalizeSpendablePoints(availablePoints);
+  const out: SharedTabletRewardView[] = [];
+
+  for (const { id, data } of rewards) {
+    if (!isRewardVisibleToChild(data, childId)) continue;
+
+    const inventory =
+      typeof data.inventory === 'number' && Number.isFinite(data.inventory)
+        ? data.inventory
+        : null;
+    const availability: 'available' | 'out_of_stock' =
+      inventory !== null && inventory <= 0 ? 'out_of_stock' : 'available';
+    const cost =
+      typeof data.cost === 'number' && Number.isFinite(data.cost)
+        ? Math.max(0, data.cost)
+        : 0;
+    const affordable = availability === 'available' && safePoints >= cost;
+    const missingPoints =
+      affordable || availability !== 'available' ? 0 : Math.max(0, cost - safePoints);
+
+    let pendingRequestCount = 0;
+    for (const r of redemptions) {
+      if (
+        r.data.userId === childId &&
+        r.data.rewardId === id &&
+        isPendingRedemptionStatus(r.data.status)
+      ) {
+        pendingRequestCount += 1;
+      }
+    }
+
+    const description =
+      typeof data.description === 'string' && data.description.trim()
+        ? data.description.trim()
+        : null;
+    const icon =
+      typeof data.icon === 'string' && data.icon.trim()
+        ? data.icon.trim()
+        : 'Gift';
+
+    out.push({
+      id: String(id),
+      title: String(data.title || '').trim(),
+      description,
+      cost,
+      icon,
+      imageUrl: sanitizeRewardImageUrl(data.imageUrl),
+      inventory,
+      availability,
+      affordable,
+      missingPoints,
+      hasPendingRequest: pendingRequestCount > 0,
+      pendingRequestCount,
+    });
+  }
+
+  // Deterministic ordering matching main Queki's `orderShopRewards`:
+  // available before out_of_stock, affordable before unaffordable, cheaper first, title, id.
+  out.sort((a, b) => {
+    const availDiff = (a.availability === 'available' ? 0 : 1) - (b.availability === 'available' ? 0 : 1);
+    if (availDiff !== 0) return availDiff;
+    const affordDiff = Number(!a.affordable) - Number(!b.affordable);
+    if (affordDiff !== 0) return affordDiff;
+    if (a.cost !== b.cost) return a.cost - b.cost;
+    const titleDiff = a.title.localeCompare(b.title);
+    if (titleDiff !== 0) return titleDiff;
+    return a.id.localeCompare(b.id);
+  });
+
+  return out;
 }
 
 export function selectTodayAssignedTasks(
@@ -737,6 +863,7 @@ export async function unlockSharedTabletChildImpl(
 ): Promise<{
   sessionToken: string;
   idleTimeoutMs: number;
+  availablePoints: number;
   child: { id: string; displayName: string; avatarUrl: string | null };
   tasks: SharedTabletTaskView[];
 }> {
@@ -832,6 +959,7 @@ export async function unlockSharedTabletChildImpl(
 
     return {
       ok: true as const,
+      availablePoints: normalizeSpendablePoints(childData.rewardPoints),
       child: {
         id: childId,
         displayName: String(childData.displayName || 'Child').trim().slice(0, 40),
@@ -855,6 +983,7 @@ export async function unlockSharedTabletChildImpl(
   return {
     sessionToken,
     idleTimeoutMs: TABLET_SESSION_IDLE_TIMEOUT_MS,
+    availablePoints: outcome.availablePoints,
     child: outcome.child,
     tasks,
   };
@@ -867,6 +996,7 @@ export async function getSharedTabletChildTasksImpl(
   ctx: SharedTabletContext,
 ): Promise<{
   idleTimeoutMs: number;
+  availablePoints: number;
   child: { id: string; displayName: string; avatarUrl: string | null };
   tasks: SharedTabletTaskView[];
 }> {
@@ -891,12 +1021,78 @@ export async function getSharedTabletChildTasksImpl(
 
   return {
     idleTimeoutMs: TABLET_SESSION_IDLE_TIMEOUT_MS,
+    availablePoints: normalizeSpendablePoints(childData.rewardPoints),
     child: {
       id: session.childId,
       displayName: String(childData.displayName || 'Çocuk').trim().slice(0, 40),
       avatarUrl: typeof childData.avatarUrl === 'string' && childData.avatarUrl.trim() ? childData.avatarUrl.trim() : null,
     },
     tasks,
+  };
+}
+
+// --- 8b. Tablet: Read-Only Child Rewards (Extends 30s Idle Timer) ----------
+
+export async function getSharedTabletChildRewardsImpl(
+  request: CallableRequest<unknown>,
+  ctx: SharedTabletContext,
+): Promise<{
+  idleTimeoutMs: number;
+  availablePoints: number;
+  child: { id: string; displayName: string; avatarUrl: string | null };
+  rewards: SharedTabletRewardView[];
+}> {
+  const payload = (request.data || {}) as Record<string, unknown>;
+  // Strictly derive familyId & childId from the verified active tablet session.
+  // Any familyId/childId supplied by the client is ignored.
+  const session = await requireActiveChildSession(payload.deviceToken, payload.sessionToken, ctx);
+  const now = getNowMs(ctx);
+
+  const [childSnap, rewardsSnap, redemptionsSnap] = await Promise.all([
+    ctx.db.doc(`users/${session.childId}`).get(),
+    ctx.db.collection(`families/${session.familyId}/rewards`).get(),
+    ctx.db
+      .collection(`families/${session.familyId}/redemptions`)
+      .where('userId', '==', session.childId)
+      .get(),
+  ]);
+
+  if (!childSnap.exists) throw new HttpsError('not-found', 'CHILD_NOT_FOUND');
+  const childData = childSnap.data() as Record<string, any>;
+  if (isInactiveUser(childData) || childData.familyId !== session.familyId || childData.role !== 'child') {
+    throw new HttpsError('permission-denied', 'INVALID_TARGET_CHILD');
+  }
+
+  const availablePoints = normalizeSpendablePoints(childData.rewardPoints);
+  const rawRewards = rewardsSnap.docs.map((d) => ({
+    id: d.id,
+    data: d.data() as Record<string, any>,
+  }));
+  const rawRedemptions = redemptionsSnap.docs.map((d) => ({
+    id: d.id,
+    data: d.data() as Record<string, any>,
+  }));
+  const rewards = selectChildVisibleRewards(
+    rawRewards,
+    rawRedemptions,
+    session.childId,
+    availablePoints,
+  );
+
+  const nextIdle = Math.min(now + TABLET_SESSION_IDLE_TIMEOUT_MS, session.maxExpiresAtMs);
+  await ctx.db.runTransaction(async (tx) => {
+    tx.update(session.sessionRef, { lastActivityAtMs: now, idleExpiresAtMs: nextIdle });
+  });
+
+  return {
+    idleTimeoutMs: TABLET_SESSION_IDLE_TIMEOUT_MS,
+    availablePoints,
+    child: {
+      id: session.childId,
+      displayName: String(childData.displayName || 'Child').trim().slice(0, 40),
+      avatarUrl: typeof childData.avatarUrl === 'string' && childData.avatarUrl.trim() ? childData.avatarUrl.trim() : null,
+    },
+    rewards,
   };
 }
 
@@ -1109,6 +1305,9 @@ export const unlockSharedTabletChild = onCall({ region: REGION }, (req) =>
 );
 export const getSharedTabletChildTasks = onCall({ region: REGION }, (req) =>
   getSharedTabletChildTasksImpl(req, defaultContext()),
+);
+export const getSharedTabletChildRewards = onCall({ region: REGION }, (req) =>
+  getSharedTabletChildRewardsImpl(req, defaultContext()),
 );
 export const completeSharedTabletTask = onCall({ region: REGION }, (req) =>
   completeSharedTabletTaskImpl(req, defaultContext()),

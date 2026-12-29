@@ -895,6 +895,344 @@ html.queki-tablet-mode body {
   }
 }
 
+/* Tasks / Rewards tabs & Read-Only Rewards View */
+.qt-child-points-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background-color: #451a03;
+  border: 1px solid #f59e0b;
+  color: #fde68a;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.qt-child-points-pill svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.qt-tab-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 6px;
+  border-radius: 18px;
+  background-color: #0f172a;
+  border: 1px solid rgba(148, 163, 184, 0.34);
+}
+
+.qt-tab-btn {
+  flex: 1 1 0;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: #cbd5e1;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.qt-tab-btn:hover {
+  background-color: #1e293b;
+  color: #f8fafc;
+}
+
+.qt-tab-btn-active {
+  background-color: #fbbf24;
+  border-color: #fcd34d;
+  color: #020617;
+}
+
+.qt-tab-btn-active:hover {
+  background-color: #fcd34d;
+  color: #020617;
+}
+
+.qt-tab-btn svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.qt-points-hero {
+  background-color: #111c2e;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  border-radius: 20px;
+  padding: 16px 20px;
+  margin-bottom: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.qt-points-hero-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.qt-points-star {
+  color: #fbbf24;
+  font-size: 26px;
+  line-height: 1;
+}
+
+.qt-points-hero-value {
+  font-size: 30px;
+  line-height: 1.05;
+  font-weight: 800;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.qt-points-hero-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #fde68a;
+}
+
+.qt-points-hero-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #cbd5e1;
+}
+
+.qt-reward-grid {
+  display: flex;
+  flex-wrap: wrap;
+  margin: -8px;
+}
+
+.qt-reward-grid > .qt-reward-card {
+  width: calc(50% - 16px);
+  margin: 8px;
+}
+
+@media (min-width: 640px) {
+  .qt-reward-grid > .qt-reward-card {
+    width: calc(33.3333% - 16px);
+  }
+}
+
+@supports (display: grid) {
+  .qt-reward-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin: 0;
+  }
+
+  .qt-reward-grid > .qt-reward-card {
+    width: auto;
+    margin: 0;
+  }
+
+  @media (min-width: 640px) {
+    .qt-reward-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+}
+
+.qt-reward-card {
+  background-color: #162033;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 22px;
+  padding: 18px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: center;
+  gap: 10px;
+  color: #f8fafc;
+}
+
+.qt-reward-card-ready {
+  border-color: rgba(52, 211, 153, 0.55);
+}
+
+.qt-reward-card-missing {
+  border-color: rgba(251, 191, 36, 0.32);
+}
+
+.qt-reward-card-oos {
+  background-color: #0f172a;
+  border-color: rgba(100, 116, 139, 0.45);
+}
+
+.qt-reward-visual {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+}
+
+.qt-reward-visual svg {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+
+.qt-reward-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.qt-reward-visual-violet {
+  background-color: #2e1065;
+  color: #ddd6fe;
+  border-color: #a78bfa;
+}
+
+.qt-reward-visual-blue {
+  background-color: #0c4a6e;
+  color: #bae6fd;
+  border-color: #38bdf8;
+}
+
+.qt-reward-visual-mint {
+  background-color: #064e3b;
+  color: #a7f3d0;
+  border-color: #34d399;
+}
+
+.qt-reward-visual-gold {
+  background-color: #451a03;
+  color: #fde68a;
+  border-color: #fbbf24;
+}
+
+.qt-reward-visual-oos {
+  background-color: #1e293b;
+  color: #94a3b8;
+  border-color: #475569;
+}
+
+.qt-reward-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 700;
+  color: #ffffff;
+  word-break: break-word;
+}
+
+.qt-reward-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #cbd5e1;
+}
+
+.qt-reward-meta {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.qt-reward-cost-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  background-color: #451a03;
+  border: 1px solid #f59e0b;
+  color: #fde68a;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.qt-reward-cost-oos {
+  background-color: #1e293b;
+  border-color: #64748b;
+  color: #cbd5e1;
+}
+
+.qt-reward-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+
+.qt-reward-status-ready {
+  background-color: #064e3b;
+  border-color: #34d399;
+  color: #a7f3d0;
+}
+
+.qt-reward-status-missing {
+  background-color: #451a03;
+  border-color: #fbbf24;
+  color: #fde68a;
+}
+
+.qt-reward-status-oos {
+  background-color: #0f172a;
+  border-color: #64748b;
+  color: #cbd5e1;
+}
+
+.qt-reward-pending-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background-color: #0c4a6e;
+  border: 1px solid #38bdf8;
+  color: #bae6fd;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.qt-reward-stock {
+  font-size: 11px;
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+}
+
+.qt-empty-gift-icon {
+  color: #fde68a;
+  margin: 0 auto 12px auto;
+  display: block;
+  width: 44px;
+  height: 44px;
+}
+
 /* ErrorBoundary / fallback */
 .qt-fallback-wrap {
   align-items: center;
@@ -943,5 +1281,14 @@ html.queki-tablet-mode body {
   .qt-badges > * {
     margin-right: 8px;
     margin-bottom: 6px;
+  }
+  .qt-tab-bar > * + * {
+    margin-left: 10px;
+  }
+  .qt-reward-card > * + * {
+    margin-top: 10px;
+  }
+  .qt-reward-meta > * + * {
+    margin-top: 6px;
   }
 }

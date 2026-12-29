@@ -329,6 +329,7 @@ export {
   getSharedTabletRoster,
   unlockSharedTabletChild,
   getSharedTabletChildTasks,
+  getSharedTabletChildRewards,
   completeSharedTabletTask,
   lockSharedTabletSession,
 } from './sharedTabletMode';

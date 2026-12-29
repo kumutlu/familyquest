@@ -7,6 +7,7 @@ const apiMocks = vi.hoisted(() => ({
   getSharedTabletRoster: vi.fn(),
   unlockSharedTabletChild: vi.fn(),
   getSharedTabletChildTasks: vi.fn(),
+  getSharedTabletChildRewards: vi.fn(),
   completeSharedTabletTask: vi.fn(),
   lockSharedTabletSession: vi.fn(),
 }));
@@ -473,5 +474,219 @@ describe('SharedTabletPage (kitchen shared tablet mode)', () => {
       Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: origWakeLock });
       Object.defineProperty(window, 'matchMedia', { configurable: true, value: origMatchMedia });
     }
+  });
+
+  it('shows read-only Rewards tab in EN/TR with points, affordability, missing points, stock, pending badge, and broken image fallback', async () => {
+    localStorage.setItem(
+      'queki.sharedTabletDevice.v1',
+      JSON.stringify({
+        deviceId: 'dev-1',
+        deviceToken: 'device-token-12345678901234567890',
+        deviceLabel: 'Kitchen Tablet',
+        familyName: 'Test Family',
+      }),
+    );
+    apiMocks.unlockSharedTabletChild.mockResolvedValueOnce({
+      sessionToken: 'sess-token-12345678901234567890',
+      idleTimeoutMs: 30_000,
+      availablePoints: 50,
+      child: { id: 'c1', displayName: 'Ali', avatarUrl: null },
+      tasks: [],
+    });
+    apiMocks.getSharedTabletChildRewards.mockResolvedValueOnce({
+      idleTimeoutMs: 30_000,
+      availablePoints: 50,
+      child: { id: 'c1', displayName: 'Ali', avatarUrl: null },
+      rewards: [
+        {
+          id: 'r-game',
+          title: 'Extra Game Time',
+          description: '30 minutes',
+          cost: 40,
+          icon: 'Gamepad2',
+          imageUrl: 'https://invalid.local/broken-reward.png',
+          inventory: null,
+          availability: 'available',
+          affordable: true,
+          missingPoints: 0,
+          hasPendingRequest: true,
+          pendingRequestCount: 1,
+        },
+        {
+          id: 'r-pizza',
+          title: 'Pizza Night',
+          description: null,
+          cost: 100,
+          icon: 'Pizza',
+          imageUrl: null,
+          inventory: 2,
+          availability: 'available',
+          affordable: false,
+          missingPoints: 50,
+          hasPendingRequest: false,
+          pendingRequestCount: 0,
+        },
+        {
+          id: 'r-oos',
+          title: 'Movie Ticket',
+          description: null,
+          cost: 10,
+          icon: 'Ticket',
+          imageUrl: null,
+          inventory: 0,
+          availability: 'out_of_stock',
+          affordable: false,
+          missingPoints: 0,
+          hasPendingRequest: false,
+          pendingRequestCount: 0,
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/tablet']}>
+        <SharedTabletPage />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByTestId('tablet-avatar-c1'));
+    for (const d of ['1', '2', '3', '4']) {
+      fireEvent.click(screen.getByTestId(`tablet-pin-key-${d}`));
+    }
+
+    await waitFor(() => expect(screen.getByTestId('tablet-header-points')).toHaveTextContent('50 pts'));
+    fireEvent.click(screen.getByTestId('tablet-tab-rewards'));
+    await waitFor(() => expect(screen.getByTestId('tablet-rewards-grid')).toBeInTheDocument());
+
+    expect(screen.getByTestId('tablet-rewards-points-value')).toHaveTextContent('50');
+    expect(screen.getByText('Enough points!')).toBeInTheDocument();
+    expect(screen.getByText('Need 50 more')).toBeInTheDocument();
+    expect(screen.getByText('Out of stock')).toBeInTheDocument();
+    expect(screen.getByTestId('tablet-reward-pending-r-game')).toHaveTextContent('Pending request');
+    expect(screen.getByText('2 left')).toBeInTheDocument();
+    // Strictly view-only: no redeem/spend/request button
+    expect(screen.queryByTestId('reward-redeem')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /redeem|get it|talep|harca/i })).not.toBeInTheDocument();
+
+    // Broken reward image falls back to icon
+    const img = screen.getByAltText('Extra Game Time');
+    fireEvent.error(img);
+    await waitFor(() => expect(screen.getByTestId('tablet-reward-icon-r-game')).toBeInTheDocument());
+
+    // Switch to Turkish
+    fireEvent.click(screen.getByTestId('tablet-lang-toggle'));
+    expect(screen.getByTestId('tablet-tab-tasks')).toHaveTextContent('Görevler');
+    expect(screen.getByTestId('tablet-tab-rewards')).toHaveTextContent('Ödüller');
+    expect(screen.getByText('Puanın yeterli!')).toBeInTheDocument();
+    expect(screen.getByText('50 puan eksik')).toBeInTheDocument();
+    expect(screen.getByText('Stokta yok')).toBeInTheDocument();
+    expect(screen.getByTestId('tablet-reward-pending-r-game')).toHaveTextContent('Bekleyen talep');
+  });
+
+  it('shows empty state when there are no rewards and discards late reward responses after Done lock', async () => {
+    localStorage.setItem(
+      'queki.sharedTabletDevice.v1',
+      JSON.stringify({
+        deviceId: 'dev-1',
+        deviceToken: 'device-token-12345678901234567890',
+        deviceLabel: 'Kitchen Tablet',
+        familyName: 'Test Family',
+      }),
+    );
+
+    let resolveLateRewards!: (value: any) => void;
+    const lateRewardsPromise = new Promise((resolve) => {
+      resolveLateRewards = resolve;
+    });
+
+    apiMocks.getSharedTabletRoster.mockResolvedValue({
+      deviceId: 'dev-1',
+      deviceLabel: 'Kitchen Tablet',
+      familyName: 'Test Family',
+      children: [
+        { id: 'c1', displayName: 'Ali', avatarUrl: null, hasPin: true },
+        { id: 'c2', displayName: 'Ayşe', avatarUrl: null, hasPin: true },
+      ],
+    });
+    apiMocks.unlockSharedTabletChild
+      .mockResolvedValueOnce({
+        sessionToken: 'sess-ali',
+        idleTimeoutMs: 30_000,
+        availablePoints: 50,
+        child: { id: 'c1', displayName: 'Ali', avatarUrl: null },
+        tasks: [],
+      })
+      .mockResolvedValueOnce({
+        sessionToken: 'sess-ayse',
+        idleTimeoutMs: 30_000,
+        availablePoints: 120,
+        child: { id: 'c2', displayName: 'Ayşe', avatarUrl: null },
+        tasks: [],
+      });
+    apiMocks.getSharedTabletChildRewards
+      .mockReturnValueOnce(lateRewardsPromise)
+      .mockResolvedValueOnce({
+        idleTimeoutMs: 30_000,
+        availablePoints: 120,
+        child: { id: 'c2', displayName: 'Ayşe', avatarUrl: null },
+        rewards: [],
+      });
+
+    render(
+      <MemoryRouter initialEntries={['/tablet']}>
+        <SharedTabletPage />
+      </MemoryRouter>,
+    );
+
+    // Child 1 unlocks and opens Rewards (request stays in flight)
+    fireEvent.click(await screen.findByTestId('tablet-avatar-c1'));
+    for (const d of ['1', '2', '3', '4']) {
+      fireEvent.click(screen.getByTestId(`tablet-pin-key-${d}`));
+    }
+    await waitFor(() => expect(screen.getByTestId('tablet-tab-rewards')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('tablet-tab-rewards'));
+
+    // Child 1 taps Done BEFORE rewards response arrives
+    fireEvent.click(screen.getByTestId('tablet-done-btn'));
+    await waitFor(() => expect(screen.getByTestId('tablet-roster-view')).toBeInTheDocument());
+
+    // Child 2 unlocks and opens Rewards (empty state)
+    fireEvent.click(await screen.findByTestId('tablet-avatar-c2'));
+    for (const d of ['2', '2', '2', '2']) {
+      fireEvent.click(screen.getByTestId(`tablet-pin-key-${d}`));
+    }
+    await waitFor(() => expect(screen.getByTestId('tablet-header-points')).toHaveTextContent('120 pts'));
+    fireEvent.click(screen.getByTestId('tablet-tab-rewards'));
+    await waitFor(() => expect(screen.getByTestId('tablet-rewards-empty')).toBeInTheDocument());
+
+    // Now resolve Child 1's stale response -> MUST be discarded completely!
+    await act(async () => {
+      resolveLateRewards({
+        idleTimeoutMs: 30_000,
+        availablePoints: 50,
+        child: { id: 'c1', displayName: 'Ali', avatarUrl: null },
+        rewards: [
+          {
+            id: 'r-stale',
+            title: 'Stale Ali Reward',
+            description: null,
+            cost: 10,
+            icon: 'Gift',
+            imageUrl: null,
+            inventory: null,
+            availability: 'available',
+            affordable: true,
+            missingPoints: 0,
+            hasPendingRequest: true,
+            pendingRequestCount: 1,
+          },
+        ],
+      });
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByText('Stale Ali Reward')).not.toBeInTheDocument();
+    expect(screen.getByTestId('tablet-rewards-points-value')).toHaveTextContent('120');
+    expect(screen.getByTestId('tablet-rewards-empty')).toBeInTheDocument();
   });
 });

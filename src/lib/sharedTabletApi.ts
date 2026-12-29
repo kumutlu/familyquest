@@ -41,6 +41,21 @@ export interface SharedTabletTask {
   dueDate: string | null;
 }
 
+export interface SharedTabletReward {
+  id: string;
+  title: string;
+  description: string | null;
+  cost: number;
+  icon: string;
+  imageUrl: string | null;
+  inventory: number | null;
+  availability: 'available' | 'out_of_stock';
+  affordable: boolean;
+  missingPoints: number;
+  hasPendingRequest: boolean;
+  pendingRequestCount: number;
+}
+
 export interface PairedTabletSummary {
   deviceId: string;
   deviceLabel: string;
@@ -348,6 +363,7 @@ export async function unlockSharedTabletChild(
 ): Promise<{
   sessionToken: string;
   idleTimeoutMs: number;
+  availablePoints?: number;
   child: { id: string; displayName: string; avatarUrl: string | null };
   tasks: SharedTabletTask[];
 }> {
@@ -356,6 +372,7 @@ export async function unlockSharedTabletChild(
     {
       sessionToken: string;
       idleTimeoutMs: number;
+      availablePoints?: number;
       child: { id: string; displayName: string; avatarUrl: string | null };
       tasks: SharedTabletTask[];
     }
@@ -368,6 +385,7 @@ export async function getSharedTabletChildTasks(
   sessionToken: string,
 ): Promise<{
   idleTimeoutMs: number;
+  availablePoints?: number;
   child: { id: string; displayName: string; avatarUrl: string | null };
   tasks: SharedTabletTask[];
 }> {
@@ -375,10 +393,32 @@ export async function getSharedTabletChildTasks(
     { deviceToken: string; sessionToken: string; tzOffsetMinutes: number },
     {
       idleTimeoutMs: number;
+      availablePoints?: number;
       child: { id: string; displayName: string; avatarUrl: string | null };
       tasks: SharedTabletTask[];
     }
   >('getSharedTabletChildTasks')({ deviceToken, sessionToken, tzOffsetMinutes: tzOffset() });
+  return res.data;
+}
+
+export async function getSharedTabletChildRewards(
+  deviceToken: string,
+  sessionToken: string,
+): Promise<{
+  idleTimeoutMs: number;
+  availablePoints: number;
+  child: { id: string; displayName: string; avatarUrl: string | null };
+  rewards: SharedTabletReward[];
+}> {
+  const res = await call<
+    { deviceToken: string; sessionToken: string },
+    {
+      idleTimeoutMs: number;
+      availablePoints: number;
+      child: { id: string; displayName: string; avatarUrl: string | null };
+      rewards: SharedTabletReward[];
+    }
+  >('getSharedTabletChildRewards')({ deviceToken, sessionToken });
   return res.data;
 }
 
