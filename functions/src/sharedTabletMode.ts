@@ -210,6 +210,18 @@ function completionPeriodKey(c: Record<string, any>, type: string | undefined, t
   return periodKeyForTaskType(type, localWallDate(completedMs, tzOffsetMinutes));
 }
 
+export function isSharedAllChildrenTask(assigneeId: unknown): boolean {
+  return (
+    assigneeId === undefined ||
+    assigneeId === null ||
+    (typeof assigneeId === 'string' && assigneeId.trim() === '')
+  );
+}
+
+export function isTaskAssignedToChild(assigneeId: unknown, childId: string): boolean {
+  return assigneeId === childId || isSharedAllChildrenTask(assigneeId);
+}
+
 export function selectTodayAssignedTasks(
   tasks: Array<{ id: string; data: Record<string, any> }>,
   completions: Array<{ id: string; data: Record<string, any> }>,
@@ -223,8 +235,9 @@ export function selectTodayAssignedTasks(
 
   for (const { id, data } of tasks) {
     if (data.isActive === false) continue;
-    // Strict assignment enforcement: shared tablet ONLY shows tasks explicitly assigned to this child.
-    if (data.assigneeId !== childId) continue;
+    // Allow personal tasks assigned to this child and shared "All Children" tasks (null, missing, or legacy "").
+    // Sibling-assigned tasks are strictly excluded server-side and never leave the server.
+    if (!isTaskAssignedToChild(data.assigneeId, childId)) continue;
     const type = typeof data.type === 'string' ? data.type : 'one-time';
     if (!isEligibleDayForTaskType(type, localNow)) continue;
 
@@ -436,7 +449,7 @@ async function loadChildTasksSnapshot(
   ctx: SharedTabletContext,
 ): Promise<SharedTabletTaskView[]> {
   const [tasksSnap, compsSnap] = await Promise.all([
-    ctx.db.collection(`families/${familyId}/tasks`).where('assigneeId', '==', childId).get(),
+    ctx.db.collection(`families/${familyId}/tasks`).get(),
     ctx.db.collection(`families/${familyId}/task_completions`).where('assigneeId', '==', childId).get(),
   ]);
   const tasks = tasksSnap.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, any> }));
@@ -911,6 +924,9 @@ export async function completeSharedTabletTaskImpl(
   const preTaskSnap = await taskRef.get();
   if (!preTaskSnap.exists) throw new HttpsError('not-found', 'TASK_NOT_FOUND');
   const preTask = preTaskSnap.data() as Record<string, any>;
+  if (!isTaskAssignedToChild(preTask.assigneeId, session.childId)) {
+    throw new HttpsError('permission-denied', 'TASK_NOT_ASSIGNED');
+  }
   const currentPeriodKey = periodKeyForTaskType(preTask.type as string | undefined, localNow);
 
   // Compatibility guard for historical random-ID completion docs.
@@ -961,8 +977,9 @@ export async function completeSharedTabletTaskImpl(
     if (taskData.isActive === false) {
       throw new HttpsError('failed-precondition', 'TASK_INACTIVE');
     }
-    // Strict authorization: shared tablet ONLY permits completing tasks explicitly assigned to this child.
-    if (taskData.assigneeId !== session.childId) {
+    // Authoritative check inside transaction: allow personal tasks for this child and shared "All Children" tasks;
+    // strictly deny sibling-assigned tasks.
+    if (!isTaskAssignedToChild(taskData.assigneeId, session.childId)) {
       throw new HttpsError('permission-denied', 'TASK_NOT_ASSIGNED');
     }
 
