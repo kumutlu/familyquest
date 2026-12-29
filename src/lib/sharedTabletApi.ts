@@ -51,6 +51,7 @@ export interface PairedTabletSummary {
 
 const DEVICE_STORAGE_KEY = 'queki.sharedTabletDevice.v1';
 const LANG_STORAGE_KEY = 'queki.sharedTabletLang.v1';
+const RETURN_URL_STORAGE_KEY = 'queki.sharedTabletReturnUrl.v1';
 
 export type TabletLang = 'en' | 'tr';
 
@@ -70,6 +71,72 @@ export function storeTabletLang(lang: TabletLang): void {
   } catch {
     /* ignore */
   }
+}
+
+function isPrivateOrLocalHostname(hostname: string): boolean {
+  const normalized = hostname.trim().toLowerCase().replace(/\.$/, '');
+  if (!normalized) return false;
+  if (
+    normalized === 'localhost' ||
+    normalized === '127.0.0.1' ||
+    normalized === '::1' ||
+    normalized === '[::1]'
+  ) {
+    return true;
+  }
+  if (
+    /^[^.]+\..+\.ts\.net$/.test(normalized) ||
+    /^[^.]+\.(local|lan|home)$/.test(normalized) ||
+    /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(local|lan|home)$/.test(normalized)
+  ) {
+    return true;
+  }
+  const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(normalized);
+  if (ipv4Match) {
+    const octets = ipv4Match.slice(1).map((n) => Number(n));
+    if (octets.some((o) => !Number.isInteger(o) || o < 0 || o > 255)) return false;
+    const [a, b] = octets;
+    if (a === 10 || a === 127) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // Tailscale CGNAT range
+  }
+  return false;
+}
+
+export function sanitizeTabletReturnUrl(raw: string | null | undefined): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    if (url.username || url.password) return null;
+    const sameOrigin = typeof window !== 'undefined' && url.origin === window.location.origin;
+    if (!sameOrigin && !isPrivateOrLocalHostname(url.hostname)) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function readTabletReturnUrl(): string | null {
+  try {
+    return sanitizeTabletReturnUrl(localStorage.getItem(RETURN_URL_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function storeTabletReturnUrl(raw: string): string | null {
+  const safe = sanitizeTabletReturnUrl(raw);
+  if (!safe) return null;
+  try {
+    localStorage.setItem(RETURN_URL_STORAGE_KEY, safe);
+  } catch {
+    /* private mode */
+  }
+  return safe;
 }
 
 export function readPairedTabletHandle(): PairedTabletHandle | null {

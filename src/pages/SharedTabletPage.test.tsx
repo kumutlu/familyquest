@@ -281,4 +281,86 @@ describe('SharedTabletPage (kitchen shared tablet mode)', () => {
     await waitFor(() => expect(requestFullscreen).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId('tablet-pin-view')).toBeInTheDocument();
   });
+
+  it('persists a valid private/Tailscale returnUrl, renders Home/Ana Ekran, and locks active child session before navigating back', async () => {
+    localStorage.setItem(
+      'queki.sharedTabletDevice.v1',
+      JSON.stringify({
+        deviceId: 'dev-1',
+        deviceToken: 'device-token-12345678901234567890',
+        deviceLabel: 'Kitchen Tablet',
+        familyName: 'Test Family',
+      }),
+    );
+
+    const onNavigateExternal = vi.fn();
+    const expectedUrl = 'http://100.108.118.111:8787/';
+    const { unmount } = render(
+      <MemoryRouter initialEntries={[`/tablet?returnUrl=${encodeURIComponent(expectedUrl)}`]}>
+        <SharedTabletPage onNavigateExternal={onNavigateExternal} />
+      </MemoryRouter>,
+    );
+
+    const homeBtn = await screen.findByTestId('tablet-home-btn');
+    expect(homeBtn).toHaveTextContent('Home');
+    expect(localStorage.getItem('queki.sharedTabletReturnUrl.v1')).toBe(expectedUrl);
+
+    // Switch to Turkish -> Ana Ekran
+    fireEvent.click(screen.getByTestId('tablet-lang-toggle'));
+    expect(homeBtn).toHaveTextContent('Ana Ekran');
+
+    unmount();
+
+    // Subsequent visit without query param still remembers safe returnUrl
+    render(
+      <MemoryRouter initialEntries={['/tablet']}>
+        <SharedTabletPage onNavigateExternal={onNavigateExternal} />
+      </MemoryRouter>,
+    );
+
+    const persistedHomeBtn = await screen.findByTestId('tablet-home-btn');
+    expect(persistedHomeBtn).toHaveTextContent('Ana Ekran');
+
+    // Unlock a child session, then press Home -> MUST lock server session before returning
+    fireEvent.click(await screen.findByTestId('tablet-avatar-c1'));
+    for (const d of ['1', '2', '3', '4']) {
+      fireEvent.click(screen.getByTestId(`tablet-pin-key-${d}`));
+    }
+    await waitFor(() => expect(screen.getByTestId('tablet-tasks-view')).toBeInTheDocument());
+
+    const callOrder: string[] = [];
+    apiMocks.lockSharedTabletSession.mockImplementationOnce(async () => {
+      callOrder.push('lock');
+      return { locked: true };
+    });
+    onNavigateExternal.mockImplementationOnce(() => {
+      callOrder.push('navigate');
+    });
+
+    fireEvent.click(persistedHomeBtn);
+    await waitFor(() => expect(onNavigateExternal).toHaveBeenCalledWith(expectedUrl));
+    expect(apiMocks.lockSharedTabletSession).toHaveBeenCalledTimes(1);
+    expect(callOrder).toEqual(['lock', 'navigate']);
+  });
+
+  it('rejects untrusted, javascript, and credentialed returnUrl values', async () => {
+    const badUrls = [
+      'https://evil.example/phish',
+      'javascript:alert(1)',
+      'http://user:pass@100.108.118.111:8787/',
+    ];
+
+    for (const bad of badUrls) {
+      localStorage.clear();
+      const { unmount } = render(
+        <MemoryRouter initialEntries={[`/tablet?returnUrl=${encodeURIComponent(bad)}`]}>
+          <SharedTabletPage />
+        </MemoryRouter>,
+      );
+
+      expect(screen.queryByTestId('tablet-home-btn')).not.toBeInTheDocument();
+      expect(localStorage.getItem('queki.sharedTabletReturnUrl.v1')).toBeNull();
+      unmount();
+    }
+  });
 });

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Clock, Delete, Lock, Maximize2, Minimize2, RefreshCw, ShieldCheck, Tablet, ArrowLeft, AlertCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Delete, Home, Lock, Maximize2, Minimize2, RefreshCw, ShieldCheck, Tablet, ArrowLeft, AlertCircle } from 'lucide-react';
 import { Avatar } from '../components/ui/Avatar';
 import {
   clearPairedTabletHandle,
@@ -12,8 +12,11 @@ import {
   parseTabletError,
   readPairedTabletHandle,
   readTabletLang,
+  readTabletReturnUrl,
+  sanitizeTabletReturnUrl,
   storePairedTabletHandle,
   storeTabletLang,
+  storeTabletReturnUrl,
   unlockSharedTabletChild,
   type PairedTabletHandle,
   type SharedTabletChild,
@@ -85,6 +88,8 @@ const COPY = {
     fullscreenExit: 'Exit',
     fullscreenEnterAria: 'Enter fullscreen',
     fullscreenExitAria: 'Exit fullscreen',
+    homeBtn: 'Home',
+    homeBtnAria: 'Return to home screen',
     locale: 'en-GB',
   },
   tr: {
@@ -141,6 +146,8 @@ const COPY = {
     fullscreenExit: 'Çık',
     fullscreenEnterAria: 'Tam ekrana geç',
     fullscreenExitAria: 'Tam ekrandan çık',
+    homeBtn: 'Ana Ekran',
+    homeBtnAria: 'Ana ekrana dön',
     locale: 'tr-TR',
   },
 } as const;
@@ -228,12 +235,26 @@ async function exitTabletFullscreen(): Promise<void> {
   }
 }
 
-export function SharedTabletPage() {
+interface SharedTabletPageProps {
+  onNavigateExternal?: (url: string) => void;
+}
+
+export function SharedTabletPage({ onNavigateExternal }: SharedTabletPageProps = {}) {
   const [searchParams] = useSearchParams();
   const initialPairCode = useMemo(() => (searchParams.get('pair') || '').trim().toUpperCase(), [searchParams]);
+  const queryReturnUrl = useMemo(() => sanitizeTabletReturnUrl(searchParams.get('returnUrl')), [searchParams]);
 
   const [lang, setLang] = useState<TabletLang>(() => readTabletLang());
   const t = COPY[lang];
+
+  const [returnUrl, setReturnUrl] = useState<string | null>(() => queryReturnUrl ?? readTabletReturnUrl());
+
+  useEffect(() => {
+    if (queryReturnUrl) {
+      const saved = storeTabletReturnUrl(queryReturnUrl);
+      setReturnUrl(saved);
+    }
+  }, [queryReturnUrl]);
 
   const [device, setDevice] = useState<PairedTabletHandle | null>(() => readPairedTabletHandle());
   const [mode, setMode] = useState<ScreenMode>(() => (readPairedTabletHandle() ? 'roster' : 'unpaired'));
@@ -321,7 +342,7 @@ export function SharedTabletPage() {
   const handleContainerClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
     if (isFullscreenActive() || userExitedFullscreenRef.current) return;
     const target = e.target as HTMLElement | null;
-    if (target?.closest('input, textarea, select, [data-testid="tablet-fullscreen-toggle"]')) {
+    if (target?.closest('input, textarea, select, [data-testid="tablet-fullscreen-toggle"], [data-testid="tablet-home-btn"]')) {
       return;
     }
     void requestTabletFullscreen();
@@ -358,6 +379,18 @@ export function SharedTabletPage() {
       }
     }
   }, []);
+
+  const handleReturnHome = useCallback(async () => {
+    if (!returnUrl) return;
+    if (sessionTokenRef.current) {
+      await lockSession();
+    }
+    if (onNavigateExternal) {
+      onNavigateExternal(returnUrl);
+    } else {
+      window.location.assign(returnUrl);
+    }
+  }, [returnUrl, lockSession, onNavigateExternal]);
 
   const resetIdleTimer = useCallback((durationSec?: number) => {
     const sec = durationSec ?? idleTimeoutSecRef.current;
@@ -606,7 +639,7 @@ export function SharedTabletPage() {
       className="min-h-[100dvh] bg-slate-950 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white px-4 py-6 sm:px-8 flex flex-col overflow-x-hidden"
     >
       {/* Top Bar */}
-      <header className="max-w-4xl w-full mx-auto flex items-center justify-between gap-3 mb-6">
+      <header className="max-w-4xl w-full mx-auto flex flex-wrap items-center justify-between gap-3 mb-6">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-11 h-11 rounded-2xl bg-amber-400/15 border border-amber-300/30 flex items-center justify-center shrink-0">
             <Tablet className="w-6 h-6 text-amber-300" aria-hidden="true" />
@@ -622,7 +655,20 @@ export function SharedTabletPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {returnUrl && (
+            <button
+              type="button"
+              data-testid="tablet-home-btn"
+              onClick={() => void handleReturnHome()}
+              aria-label={t.homeBtnAria}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-sky-400/20 hover:bg-sky-400/30 active:scale-95 border border-sky-300/40 text-xs font-bold tracking-wide text-sky-100 transition"
+            >
+              <Home className="w-4 h-4" aria-hidden="true" />
+              <span>{t.homeBtn}</span>
+            </button>
+          )}
+
           <button
             type="button"
             data-testid="tablet-lang-toggle"
