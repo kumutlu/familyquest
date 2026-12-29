@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Clock, Delete, Lock, RefreshCw, ShieldCheck, Tablet, ArrowLeft, AlertCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Delete, Lock, Maximize2, Minimize2, RefreshCw, ShieldCheck, Tablet, ArrowLeft, AlertCircle } from 'lucide-react';
 import { Avatar } from '../components/ui/Avatar';
 import {
   clearPairedTabletHandle,
@@ -81,6 +81,10 @@ const COPY = {
     idleLockNotice: 'Session auto-locked after 30 seconds of inactivity.',
     langSwitchAria: 'Switch language to Turkish',
     langBadge: 'EN • TR',
+    fullscreenEnter: 'Fullscreen',
+    fullscreenExit: 'Exit',
+    fullscreenEnterAria: 'Enter fullscreen',
+    fullscreenExitAria: 'Exit fullscreen',
     locale: 'en-GB',
   },
   tr: {
@@ -133,6 +137,10 @@ const COPY = {
     idleLockNotice: '30 saniye hareketsizlik nedeniyle oturum otomatik kilitlendi.',
     langSwitchAria: 'Dili İngilizce yap',
     langBadge: 'TR • EN',
+    fullscreenEnter: 'Tam Ekran',
+    fullscreenExit: 'Çık',
+    fullscreenEnterAria: 'Tam ekrana geç',
+    fullscreenExitAria: 'Tam ekrandan çık',
     locale: 'tr-TR',
   },
 } as const;
@@ -154,6 +162,69 @@ function statusBadge(task: SharedTabletTask, t: (typeof COPY)[TabletLang]): { la
       return { label: t.statusRejected, className: 'bg-rose-500/20 text-rose-200 border-rose-400/40' };
     default:
       return { label: t.statusPending, className: 'bg-sky-500/20 text-sky-200 border-sky-400/40' };
+  }
+}
+
+type FullscreenDocument = Document & {
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+};
+
+type FullscreenElement = HTMLElement & {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+};
+
+type WakeLockSentinelLike = {
+  release: () => Promise<void>;
+  released?: boolean;
+};
+
+type WakeLockNavigator = Navigator & {
+  wakeLock?: {
+    request: (type: 'screen') => Promise<WakeLockSentinelLike>;
+  };
+};
+
+function isFullscreenActive(): boolean {
+  if (typeof document === 'undefined') return false;
+  const doc = document as FullscreenDocument;
+  return Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+}
+
+async function requestTabletFullscreen(): Promise<boolean> {
+  if (typeof document === 'undefined') return false;
+  if (isFullscreenActive()) return true;
+  const el = document.documentElement as FullscreenElement;
+  try {
+    if (typeof el.requestFullscreen === 'function') {
+      try {
+        await el.requestFullscreen({ navigationUI: 'hide' });
+      } catch {
+        await el.requestFullscreen();
+      }
+      return isFullscreenActive();
+    }
+    if (typeof el.webkitRequestFullscreen === 'function') {
+      await el.webkitRequestFullscreen();
+      return isFullscreenActive();
+    }
+  } catch {
+    /* Browser rejected fullscreen (e.g. missing gesture or unsupported). */
+  }
+  return false;
+}
+
+async function exitTabletFullscreen(): Promise<void> {
+  if (typeof document === 'undefined') return;
+  const doc = document as FullscreenDocument;
+  try {
+    if (typeof doc.exitFullscreen === 'function' && doc.fullscreenElement) {
+      await doc.exitFullscreen();
+    } else if (typeof doc.webkitExitFullscreen === 'function' && doc.webkitFullscreenElement) {
+      await doc.webkitExitFullscreen();
+    }
+  } catch {
+    /* Ignore exit errors when already outside fullscreen. */
   }
 }
 
@@ -184,13 +255,78 @@ export function SharedTabletPage() {
   const [submittingTaskId, setSubmittingTaskId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(() => isFullscreenActive());
 
   const sessionTokenRef = useRef<string | null>(null);
   const deviceRef = useRef<PairedTabletHandle | null>(device);
   const langRef = useRef<TabletLang>(lang);
+  const userExitedFullscreenRef = useRef(false);
+  const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
   sessionTokenRef.current = sessionToken;
   deviceRef.current = device;
   langRef.current = lang;
+
+  const requestWakeLock = useCallback(async () => {
+    if (typeof navigator === 'undefined') return;
+    const nav = navigator as WakeLockNavigator;
+    if (!nav.wakeLock || typeof nav.wakeLock.request !== 'function') return;
+    if (wakeLockRef.current && !wakeLockRef.current.released) return;
+    try {
+      wakeLockRef.current = await nav.wakeLock.request('screen');
+    } catch {
+      /* Wake Lock unavailable or blocked by battery saver / browser policy. */
+    }
+  }, []);
+
+  useEffect(() => {
+    const syncFullscreen = () => {
+      setIsFullscreen(isFullscreenActive());
+    };
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        void requestWakeLock();
+      }
+    };
+
+    syncFullscreen();
+    void requestWakeLock();
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    document.addEventListener('webkitfullscreenchange', syncFullscreen);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFullscreen);
+      document.removeEventListener('webkitfullscreenchange', syncFullscreen);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      const activeLock = wakeLockRef.current;
+      wakeLockRef.current = null;
+      if (activeLock && !activeLock.released) {
+        void activeLock.release().catch(() => {});
+      }
+    };
+  }, [requestWakeLock]);
+
+  const handleToggleFullscreen = async () => {
+    if (isFullscreenActive()) {
+      userExitedFullscreenRef.current = true;
+      await exitTabletFullscreen();
+    } else {
+      userExitedFullscreenRef.current = false;
+      await requestTabletFullscreen();
+      void requestWakeLock();
+    }
+    setIsFullscreen(isFullscreenActive());
+  };
+
+  const handleContainerClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (isFullscreenActive() || userExitedFullscreenRef.current) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, [data-testid="tablet-fullscreen-toggle"]')) {
+      return;
+    }
+    void requestTabletFullscreen();
+    void requestWakeLock();
+  };
 
   const toggleLang = () => {
     const next: TabletLang = lang === 'en' ? 'tr' : 'en';
@@ -466,7 +602,8 @@ export function SharedTabletPage() {
   return (
     <div
       data-testid="shared-tablet-page"
-      className="min-h-screen bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white px-4 py-6 sm:px-8 flex flex-col"
+      onClickCapture={handleContainerClickCapture}
+      className="min-h-[100dvh] bg-slate-950 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white px-4 py-6 sm:px-8 flex flex-col overflow-x-hidden"
     >
       {/* Top Bar */}
       <header className="max-w-4xl w-full mx-auto flex items-center justify-between gap-3 mb-6">
@@ -494,6 +631,27 @@ export function SharedTabletPage() {
             className="px-3 py-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold tracking-wide text-slate-100"
           >
             {t.langBadge}
+          </button>
+
+          <button
+            type="button"
+            data-testid="tablet-fullscreen-toggle"
+            onClick={() => void handleToggleFullscreen()}
+            aria-label={isFullscreen ? t.fullscreenExitAria : t.fullscreenEnterAria}
+            aria-pressed={isFullscreen}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold tracking-wide text-slate-100 transition"
+          >
+            {isFullscreen ? (
+              <>
+                <Minimize2 className="w-4 h-4" aria-hidden="true" />
+                <span>{t.fullscreenExit}</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="w-4 h-4" aria-hidden="true" />
+                <span>{t.fullscreenEnter}</span>
+              </>
+            )}
           </button>
 
           {mode === 'tasks' && (

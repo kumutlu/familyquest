@@ -69,6 +69,9 @@ describe('SharedTabletPage (kitchen shared tablet mode)', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    delete (document as { fullscreenElement?: Element | null }).fullscreenElement;
+    delete (document.documentElement as { requestFullscreen?: unknown }).requestFullscreen;
+    delete (document as { exitFullscreen?: unknown }).exitFullscreen;
   });
 
   it('defaults to English, pairs, unlocks with 4-digit PIN, marks task done, and locks on Done', async () => {
@@ -185,5 +188,97 @@ describe('SharedTabletPage (kitchen shared tablet mode)', () => {
     expect(screen.getByTestId('tablet-roster-view')).toBeInTheDocument();
     expect(apiMocks.lockSharedTabletSession).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('tablet-notice')).toHaveTextContent(/30 seconds/);
+  });
+
+  it('toggles fullscreen in EN/TR, respects explicit exit, and skips auto-fullscreen on pairing inputs', async () => {
+    let fsEl: Element | null = null;
+    const requestFullscreen = vi.fn(async () => {
+      fsEl = document.documentElement;
+      document.dispatchEvent(new Event('fullscreenchange'));
+    });
+    const exitFullscreen = vi.fn(async () => {
+      fsEl = null;
+      document.dispatchEvent(new Event('fullscreenchange'));
+    });
+
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => fsEl,
+    });
+    Object.defineProperty(document.documentElement, 'requestFullscreen', {
+      configurable: true,
+      value: requestFullscreen,
+    });
+    Object.defineProperty(document, 'exitFullscreen', {
+      configurable: true,
+      value: exitFullscreen,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/tablet']}>
+        <SharedTabletPage />
+      </MemoryRouter>,
+    );
+
+    const toggle = screen.getByTestId('tablet-fullscreen-toggle');
+    expect(toggle).toHaveTextContent('Fullscreen');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+    // Tapping inside pairing input must NOT trigger fullscreen
+    fireEvent.click(screen.getByTestId('tablet-pair-code-input'));
+    expect(requestFullscreen).not.toHaveBeenCalled();
+
+    // Switching language updates fullscreen button label
+    fireEvent.click(screen.getByTestId('tablet-lang-toggle'));
+    await waitFor(() => expect(requestFullscreen).toHaveBeenCalledTimes(1));
+    expect(toggle).toHaveTextContent('Çık');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+    // Explicit exit prevents auto-re-entry on subsequent container taps
+    fireEvent.click(toggle);
+    await waitFor(() => expect(exitFullscreen).toHaveBeenCalledTimes(1));
+    expect(toggle).toHaveTextContent('Tam Ekran');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(screen.getByTestId('shared-tablet-page'));
+    expect(requestFullscreen).toHaveBeenCalledTimes(1);
+
+    // Explicit button click re-enters fullscreen
+    fireEvent.click(toggle);
+    await waitFor(() => expect(requestFullscreen).toHaveBeenCalledTimes(2));
+    expect(toggle).toHaveTextContent('Çık');
+  });
+
+  it('automatically enters fullscreen on first non-input interaction', async () => {
+    localStorage.setItem(
+      'queki.sharedTabletDevice.v1',
+      JSON.stringify({
+        deviceId: 'dev-1',
+        deviceToken: 'device-token-12345678901234567890',
+        deviceLabel: 'Kitchen Tablet',
+        familyName: 'Test Family',
+      }),
+    );
+
+    const requestFullscreen = vi.fn(async () => {});
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => null,
+    });
+    Object.defineProperty(document.documentElement, 'requestFullscreen', {
+      configurable: true,
+      value: requestFullscreen,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/tablet']}>
+        <SharedTabletPage />
+      </MemoryRouter>,
+    );
+
+    const avatar = await screen.findByTestId('tablet-avatar-c1');
+    fireEvent.click(avatar);
+    await waitFor(() => expect(requestFullscreen).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('tablet-pin-view')).toBeInTheDocument();
   });
 });
